@@ -2,6 +2,40 @@
 
 **Scope:** Broad, unmodified macOS compatibility remains the target. This matrix covers measured ARM64 Darwin contracts for executables launched by `arm64-metal` on Apple Silicon; it does not claim general macOS compatibility. A green fixture proves only its artifact, inputs, flags, runtime, and host envelope. There is no aggregate compatibility percentage.
 
+## 2026-12-02 headless qualification
+
+The stack and I8MM package was built from `37ca37d597f02be360ec7d3961a46d484bf84295`.
+Archive SHA-256 `e61c320c76b6e97dccb5d6e0ec7805a2fb424963eabec9c2b3446503e152108b`,
+launcher SHA-256 `077b2fc57726b306d2697c3356325448ac50d73bef95182d1445c107a7da3412`.
+Its receipts and archive are under
+`/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/stack-release/`.
+
+- Main-stack pages are aligned and protectable. Bootstrap arguments, environment,
+  thread-local storage and scratch data have their own range. Native and Metal
+  matched for denied accesses, preservation of unread pipe bytes, and read/write
+  restoration. Root `make verify` and the guard fixture passed on the archive.
+  The original three-page probe also passed with the same shared-cache and AOT
+  settings as JNI. JNI reached cached `pthread_setname_np` and stopped during
+  authentication of its synthetic pthread structure. The guest process exited 1.
+  `java -version` reached its 1,500-second limit without printing a version.
+- I8MM `USDOT` and `SUDOT` vector and indexed forms matched native in translated
+  mode and in interpreter mode through its translated fallback.
+- The 29 unchanged CLI checks and gzip/bzip2 compression comparison passed.
+  The component run passed 31 of 32 cases. The optimized host build exposed a
+  `kevent_qos` bridge failure. The host variadic `syscall` stub forwards seven
+  arguments, while `kevent_qos` needs eight. Calling the typed host wrapper made
+  the same two-event fixture pass on the isolated corrected optimized build.
+
+The default C++ build enables `-O2` and preserves caller-supplied `CXXFLAGS`.
+An A/B before the stack changes cut the median `update_words` warm JSON batch
+round trip at 16,384 invocations from 1.81 s to 0.66 s with identical results.
+Metal System Trace measured 167 microseconds of GPU execution at that size.
+On 1 MiB `cksum`, both interpreter-enabled and translated runs instead spent
+about 11 seconds in the GPU. These two workloads expose different costs.
+The low-I/O synthetic hash batch found a crossover on the optimized build.
+Its scope, CPU worker counts and timing boundaries are recorded under
+`/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/perf/`.
+
 ## 2026-12-02 checkpoint
 
 The package was built from `8e4f92993c27c4fbb169409fd9cbb037c95426c6` on Apple M4 Pro, macOS
