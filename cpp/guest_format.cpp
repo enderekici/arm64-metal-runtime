@@ -15,7 +15,7 @@ void append_text(std::vector<std::uint8_t>& output, std::string_view text) {
 }
 
 void append_padded(std::vector<std::uint8_t>& output, std::string_view text,
-                   std::size_t width, bool zero_pad, bool alternate,
+                   std::size_t width, bool left, bool zero_pad, bool alternate,
                    char conversion) {
     std::string prefix;
     if (alternate && (conversion == 'x' || conversion == 'X') && text != "0") {
@@ -32,6 +32,12 @@ void append_padded(std::vector<std::uint8_t>& output, std::string_view text,
         return;
     }
     const auto padding = width - length;
+    if (left) {
+        append_text(output, prefix);
+        append_text(output, text);
+        output.insert(output.end(), padding, ' ');
+        return;
+    }
     if (!zero_pad) {
         output.insert(output.end(), padding, static_cast<std::uint8_t>(' '));
         append_text(output, prefix);
@@ -88,13 +94,19 @@ std::vector<std::uint8_t> format_guest_output(
 
         bool alternate = false;
         bool zero_pad = false;
-        while (index < format.size() && (format[index] == '#' || format[index] == '0')) {
+        bool left = false;
+        while (index < format.size() && (format[index] == '#' || format[index] == '0' ||
+                                         format[index] == '-')) {
             if (format[index] == '#') alternate = true;
             if (format[index] == '0') zero_pad = true;
+            if (format[index] == '-') left = true;
             ++index;
         }
         std::size_t width = 0;
-        while (index < format.size() && format[index] >= '0' && format[index] <= '9') {
+        const bool dynamic_width = index < format.size() && format[index] == '*';
+        if (dynamic_width) ++index;
+        while (!dynamic_width && index < format.size() &&
+               format[index] >= '0' && format[index] <= '9') {
             const auto digit = static_cast<std::size_t>(format[index++] - '0');
             if (width > (kMaximumFieldWidth - digit) / 10) {
                 throw GuestFormatError("Guest printf field width exceeds limit");
@@ -112,7 +124,8 @@ std::vector<std::uint8_t> format_guest_output(
         if (index >= format.size()) throw GuestFormatError("Incomplete guest printf conversion");
 
         const auto conversion = format[index++];
-        if (conversion == '%' && !wide && width == 0 && !alternate && !zero_pad) {
+        if (conversion == '%' && !wide && width == 0 && !dynamic_width &&
+            !alternate && !zero_pad && !left) {
             output.push_back('%');
             continue;
         }
@@ -125,49 +138,56 @@ std::vector<std::uint8_t> format_guest_output(
         if ((conversion == 'c' || conversion == 's') && alternate) {
             throw GuestFormatError("Unsupported guest printf conversion flags");
         }
+        if (dynamic_width) {
+            const std::int64_t field = bit_cast_signed<std::int32_t>(
+                static_cast<std::uint32_t>(argument()));
+            const auto magnitude = static_cast<std::size_t>(field < 0 ? -field : field);
+            if (magnitude > kMaximumFieldWidth) {
+                throw GuestFormatError("Guest printf field width exceeds limit");
+            }
+            width = magnitude;
+            left = left || field < 0;
+        }
 
         const auto raw = argument();
         const auto number = wide ? raw : static_cast<std::uint32_t>(raw);
+        const auto append_integer = [&](std::string_view digits) {
+            append_padded(output, digits, width, left, zero_pad, alternate, conversion);
+        };
         switch (conversion) {
             case 'd':
             case 'i':
                 if (wide) {
-                    append_padded(output,
-                                  integer_text(bit_cast_signed<std::int64_t>(raw), 10),
-                                  width, zero_pad, alternate, conversion);
+                    append_integer(integer_text(bit_cast_signed<std::int64_t>(raw), 10));
                 } else {
-                    append_padded(output,
-                                  integer_text(bit_cast_signed<std::int32_t>(
-                                      static_cast<std::uint32_t>(number)), 10),
-                                  width, zero_pad, alternate, conversion);
+                    append_integer(integer_text(bit_cast_signed<std::int32_t>(
+                        static_cast<std::uint32_t>(number)), 10));
                 }
                 break;
             case 'u':
-                append_padded(output, integer_text(number, 10), width, zero_pad,
-                              alternate, conversion);
+                append_integer(integer_text(number, 10));
                 break;
             case 'x':
-                append_padded(output, integer_text(number, 16), width, zero_pad,
-                              alternate, conversion);
+                append_integer(integer_text(number, 16));
                 break;
             case 'X':
-                append_padded(output, integer_text(number, 16, true), width,
-                              zero_pad, alternate, conversion);
+                append_integer(integer_text(number, 16, true));
                 break;
             case 'o':
-                append_padded(output, integer_text(number, 8), width, zero_pad,
-                              alternate, conversion);
+                append_integer(integer_text(number, 8));
                 break;
             case 'c': {
                 const auto character = static_cast<std::uint8_t>(raw);
-                if (width > 1) output.insert(output.end(), width - 1, ' ');
+                if (!left && width > 1) output.insert(output.end(), width - 1, ' ');
                 output.push_back(character);
+                if (left && width > 1) output.insert(output.end(), width - 1, ' ');
                 break;
             }
             case 's': {
                 const auto bytes = string(raw);
-                if (bytes.size() < width) output.insert(output.end(), width - bytes.size(), ' ');
+                if (!left && bytes.size() < width) output.insert(output.end(), width - bytes.size(), ' ');
                 output.insert(output.end(), bytes.begin(), bytes.end());
+                if (left && bytes.size() < width) output.insert(output.end(), width - bytes.size(), ' ');
                 break;
             }
             default: throw GuestFormatError("Unsupported guest printf conversion");

@@ -70,6 +70,21 @@ int main() {
   assert(text(preserved) == "value=42 text=ok %");
   assert(existing_index == existing_arguments.size());
 
+  const std::array<std::uint64_t, 7> dynamic_arguments{
+      5, 0x1000, static_cast<std::uint32_t>(-3), 'x',
+      static_cast<std::uint32_t>(-5), static_cast<std::uint32_t>(-42), 7};
+  std::size_t dynamic_index = 0;
+  const auto dynamic_fields = arm64metal::format_guest_output(
+      bytes("[%-*s][%*c][%0*d]|%d\n"), [&]() {
+        assert(dynamic_index < dynamic_arguments.size());
+        return dynamic_arguments[dynamic_index++];
+      }, [](std::uint64_t address) {
+        assert(address == 0x1000);
+        return bytes("gc");
+      });
+  assert(text(dynamic_fields) == "[gc   ][x  ][-42  ]|7\n");
+  assert(dynamic_index == dynamic_arguments.size());
+
   const auto expect_rejected = [](const std::string& format) {
     try {
       (void)arm64metal::format_guest_output(bytes(format),
@@ -84,6 +99,19 @@ int main() {
   expect_rejected("%q");
   expect_rejected("%#");
   expect_rejected("%4097x");
+  std::size_t dynamic_width_reads = 0;
+  try {
+    (void)arm64metal::format_guest_output(bytes("%*s"), [&]() {
+      ++dynamic_width_reads;
+      return std::uint64_t{0x80000000};
+    }, [](std::uint64_t) -> std::vector<std::uint8_t> {
+      assert(false && "oversized width must be rejected before reading the string");
+      return {};
+    });
+    assert(false && "oversized width must be rejected");
+  } catch (const arm64metal::GuestFormatError&) {
+  }
+  assert(dynamic_width_reads == 1);
   bool argument_read = false;
   try {
     (void)arm64metal::format_guest_output(bytes("%999999999999999999999999x"),
