@@ -6,6 +6,20 @@ This is a local Apple Silicon runtime for unmodified ARM64 and arm64e Mach-O bin
 
 ## Current priority and measured checkpoint
 
+The 2026-12-02 ISA package from `8e4f92993c27c4fbb169409fd9cbb037c95426c6`
+adds scalar byte reversal groups, Darwin link-register pointer-authentication
+hints, S-width SME MOVA writes to ZA, and standard BF16 BFMMLA. It passed
+the launch, interpreter, component, unchanged CLI, compression, and JNI
+entry checks in `COMPATIBILITY.md`.
+
+The JVM follow-up adds dyld UUID lookup and the loader, signal, memory
+reservation, and condition-variable contracts observed during Azul 26.0.1
+startup. Keep whole-app checks tied to exact packages. The extracted
+launchers, package hashes, pinned Arm inventory and per-case receipts are
+under `/Users/ender/code/evamcep/arm64-metal-work/logs/resume-20261202/`.
+
+## Previous SME checkpoint
+
 Full ARM64 instruction coverage on Metal and unchanged CLI compatibility remain first, with AppKit last. The 2026-11-18 immutable package was built from `f174ac0d8d82570505170f33ef71a27ad7d15aa6`. Build and bundle status files both report 0. The archive, launcher, and metallib hashes and complete receipts are in `/Users/ender/code/evamcep/arm64-metal-work/logs/sme-next-nprYZ6/release-final/` and `COMPATIBILITY.md`.
 
 Sixteen focused SME probes matched native in translated and AOT runs, including expected streaming-mode traps. The original ACLE path reports `za_row0=63 svl32=16`. Probes cover SVCR and TPIDR2 state, ZA transitions and array access, PTRUE patterns, ADDSVL/RDSVL, and short DOT high-index lanes. Interpreter receipts cover byte and halfword LDUMIN/LDUMAX plus granule alignment. The runtime uses a fixed 512-bit streaming vector length. Full ARM64 and SME coverage remain open. CLI, component, and smoke receipts are available in the release directory without a new aggregate count claim.

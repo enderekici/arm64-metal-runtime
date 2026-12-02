@@ -2,7 +2,72 @@
 
 **Scope:** Broad, unmodified macOS compatibility remains the target. This matrix covers measured ARM64 Darwin contracts for executables launched by `arm64-metal` on Apple Silicon; it does not claim general macOS compatibility. A green fixture proves only its artifact, inputs, flags, runtime, and host envelope. There is no aggregate compatibility percentage.
 
-**Current priority checkpoint (2026-11-18):** Full ARM64 instruction coverage on Metal and unchanged CLI compatibility remain first, with AppKit last. The immutable package was built from `f174ac0d8d82570505170f33ef71a27ad7d15aa6`. Archive SHA-256 `0a3c725cd334c5039da68a9b2725755ab55380dbd66d65122ca80c9a8e9cc77f`, launcher `deb9ee31a53b2003be9715812783ad8ca5a6f1d78f6485d86f001b24d2451842`, and metallib `35e5d82de90d8d6d27dfdbe54887963d7d769866f338d047b0a1ca726d65b929`. Build and bundle status files both report 0. Package and gate receipts are in `/Users/ender/code/evamcep/arm64-metal-work/logs/sme-next-nprYZ6/release-final/`.
+## 2026-12-02 checkpoint
+
+The package was built from `8e4f92993c27c4fbb169409fd9cbb037c95426c6` on Apple M4 Pro, macOS
+27.2.1 (26B131). Archive SHA-256 `03d8f4bee1082c4dfbbfd7ccc2520045a52987cc1dd81dc359717e78670c6dc1`, launcher
+`d62603b19713a63413520869454c955bd109dccc2f8cfabf706eeb8e1c893528`, and interpreter metallib `6e55ffe01113631702ebb4eda7dff226ab012d9d66d2d5a4073c866c404b3873`. Receipts and the
+archive are in `/Users/ender/code/evamcep/arm64-metal-work/logs/resume-20261202/release/`.
+
+- Scalar REV32 and both REV16 widths passed in translated and AOT execution.
+  The baseline rejected the legal REV32 fixture.
+- The Darwin link-register PAC, AUT, and XPACLRI hint fixtures passed in
+  ARM64 and ARM64e processes. They check the launch architecture's signing
+  behavior against native. PAC remains software modeled.
+- Horizontal and vertical SME MOVA writes to ZA passed at S width, including
+  masked merge and slice wraparound at the modeled 512-bit SVL.
+- Standard BF16 BFMMLA matched native for all four output lanes and default
+  NaN. BFDOT also matched after sharing the accumulation code. FEAT_EBF16 is
+  outside the tested model.
+
+`make verify` passed with 42 launch and 2,048 function comparisons. The
+interpreter, demand-cache, SME, and all 29 component cases passed. The
+unchanged CLI runner passed 29 checks, including tee filesystem effects.
+Gzip and bzip2 decoding and malformed gzip passed. `tar` listing and
+extraction matched native, including file types, modes, and contents.
+Warm-cache `plutil` matched native for valid and malformed linting and
+binary conversion. The cold `plutil` run reached its 1,500-second budget.
+The Azul 26.0.1 JNI entry check matched native for `dlopen`, default JVM
+arguments and the initial VM count.
+
+The refreshed Arm inventory covers 4,429 records and 8,762 sampled words. It
+records 13 newly decoded words and no lost decoded samples. Legal native
+execution probes establish behavior for the cases above. Broad ISA coverage
+and general macOS compatibility remain open.
+
+### Darwin JVM startup follow-up
+
+The dyld UUID fixture matches native on the main image and a cached
+image, including failure cases for absent UUIDs and invalid headers.
+The Azul 26.0.1 `libjvm` and `libjimage` load fixture matches native.
+A separate fixture checks `LC_ID_DYLIB` resolution for a unique already
+loaded `@rpath` dependency. The signal fixture installs and handles six
+SIGTRAP deliveries with `SA_ONSTACK` and no configured alternate stack.
+The memory fixture checks the safepoint reservation pattern, including
+fixed commit, zeroed recommit and preservation of neighboring pages.
+
+The follow-up private condition-variable fixture matches native for
+`pthread_cond_init` with explicit default attributes, signal and destroy.
+The preceding build returned `Guest condition attributes unsupported`.
+Process-shared condition variables and a configured alternate signal
+stack still require implementation.
+
+The follow-up package was built from `9e7a836dcf52098dddc32345e0c7cf0c5ed949e6`.
+The archive SHA-256 is `69de6c0551e4b9c7c5399ee15b7c2b2fca0e0f1e5a3d1da2b630fb7f817829d3`,
+and the launcher SHA-256 is `42281ea126484aefedfb89be76f44076fba7d45a8727b49572d85880e61daf9a`.
+It passed 42 launch comparisons, 2,048 function comparisons, the interpreter
+and demand-cache gates, the 31-case component suite, the separately run
+private condition case, and 29 unchanged CLI checks. The unmodified JNI VM
+creation probe advanced past condition initialization and stopped inside
+HotSpot `jio_fprintf`, where guest `vfprintf` rejected a conversion.
+The follow-up `tar` listing rerun timed out at 500 seconds. The earlier
+package's passing listing took about 23 minutes.
+
+See `dyld-uuid/`, `loader-final/`, `loader-signal/`, `runtime-final/`, and
+`condattr/` under `/Users/ender/code/evamcep/arm64-metal-work/logs/resume-20261202/`
+for the package hashes and native/guest receipts.
+
+**Previous priority checkpoint (2026-11-18):** Full ARM64 instruction coverage on Metal and unchanged CLI compatibility remain first, with AppKit last. The immutable package was built from `f174ac0d8d82570505170f33ef71a27ad7d15aa6`. Archive SHA-256 `0a3c725cd334c5039da68a9b2725755ab55380dbd66d65122ca80c9a8e9cc77f`, launcher `deb9ee31a53b2003be9715812783ad8ca5a6f1d78f6485d86f001b24d2451842`, and metallib `35e5d82de90d8d6d27dfdbe54887963d7d769866f338d047b0a1ca726d65b929`. Build and bundle status files both report 0. Package and gate receipts are in `/Users/ender/code/evamcep/arm64-metal-work/logs/sme-next-nprYZ6/release-final/`.
 
 Sixteen focused SME probes matched native in translated and AOT runs, including expected streaming-mode traps. The original ACLE probe reports `za_row0=63 svl32=16`. Additional probes exercise SVCR and TPIDR2 state, ZA transitions and array access, PTRUE patterns, ADDSVL/RDSVL, and short DOT high-index lanes. The interpreter gate confirms byte and halfword LDUMIN/LDUMAX and granule alignment against native. The runtime models a fixed 512-bit streaming vector length. Full ARM64 instruction and SME coverage remain open. CLI, component, and smoke receipts are retained in the package directory without a new aggregate count claim.
 
