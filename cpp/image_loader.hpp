@@ -35,6 +35,7 @@ struct LoadedImageDependency {
 struct LoadedImageGraphRecord {
   std::uint64_t guest_header = 0;
   std::string canonical_path;
+  std::string install_name;
   // Expanded loader search paths inherited by this image and its descendants.
   std::vector<std::string> rpaths;
   // Declaration order is preserved because ordinals index this vector.
@@ -179,6 +180,7 @@ struct MachImage {
   std::optional<std::size_t> entry;
   std::uint64_t preferred_base = 0;
   std::optional<bool> arm64e_code_abi;
+  std::string install_name;
   std::vector<std::uint8_t> uuid;
   bool restricted = false;
   std::optional<GuestBuildVersion> build_version;
@@ -187,6 +189,7 @@ struct MachImage {
   std::map<std::size_t, ChainedImport> stubs;
   std::map<std::size_t, ChainedImport> bindings;
   std::set<std::size_t> lazy_bind_locations;
+  std::set<std::size_t> legacy_weak_bind_overlays;
   std::map<std::size_t, ChainedAuthentication> authentication;
   std::vector<std::pair<std::size_t, std::size_t>> writable_regions;
   std::vector<std::pair<std::size_t, std::size_t>> immutable_regions;

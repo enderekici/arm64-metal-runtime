@@ -114,6 +114,11 @@ bool GuestSignalRuntime::has_pending_delivery(
     return false;
 }
 
+void GuestSignalRuntime::require_supported_stack(std::int32_t flags, std::uint64_t threadId) const {
+    if ((flags & SA_ONSTACK) != 0 && hasAlternateStack_ && hasAlternateStack_(threadId))
+        throw std::runtime_error("Guest delivery on a configured alternate signal stack is unsupported");
+}
+
 GuestSignalDelivery GuestSignalRuntime::deliver(
     GuestSignals& signals, std::uint32_t& processPending,
     std::uint32_t& threadPending, std::uint32_t& threadMask,
@@ -147,6 +152,7 @@ GuestSignalDelivery GuestSignalRuntime::deliver(
                 GuestSynchronousFault{signal, SI_USER, 0, registers[guestSignalPC]},
                 authenticationDepth, executionContext, threadId, &action);
         }
+        require_supported_stack(action.flags, threadId);
         auto& frames = framesByThread_[threadId];
         if (frames.size() >= guestSignalFrameLimit) {
             throw std::runtime_error("Guest signal nesting limit exceeded");
@@ -197,6 +203,7 @@ GuestSignalDelivery GuestSignalRuntime::deliver_synchronous(
                                  threadId);
         return delivered;
     }
+    require_supported_stack(action.flags, threadId);
     auto& frames = framesByThread_[threadId];
     if (frames.size() >= guestSignalFrameLimit)
         throw std::runtime_error("Guest signal nesting limit exceeded");

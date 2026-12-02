@@ -105,6 +105,20 @@
       "evidence_level": "native-and-guest stdout/stderr/status exact match plus fixture cleanup assertion"
     },
     {
+      "id": "mmap-anonymous-reserve-commit",
+      "domain": "Darwin anonymous memory mappings",
+      "fixture": "fixtures/handoff/mmap-reserve-commit.c",
+      "compile": ["xcrun", "clang", "-arch", "arm64", "-std=c11", "-Wall", "-Wextra", "-Werror", "{source}", "-o", "{executable}"],
+      "required_launch_flags": {},
+      "timeout_seconds": 30,
+      "expected_status": 0,
+      "expected_returncode": 0,
+      "expected_stdout_lines": 1,
+      "polarity": "positive",
+      "negative_control": "Recommitting the middle page clears it and preserves data in both adjacent pages.",
+      "evidence_level": "Exact native and Metal stdout, stderr and exit status."
+    },
+    {
       "id": "af-unix-socket-lifecycle",
       "test_target": "component-manifest case; AF_UNIX executable is compiled and run natively and through runtime launch",
       "domain": "AF_UNIX socket lifecycle",
@@ -133,6 +147,19 @@
       "polarity": "positive-with-six-trap-controls",
       "negative_control": "Checks six BRK immediates reach SIGTRAP handlers with expected signal/code, saved PC address, resumed instruction stream, and a skipped neighbor.",
       "evidence_level": "native-and-guest stdout/stderr/status exact match"
+    },
+    {
+      "id": "handled-brk-onstack-default",
+      "domain": "Synchronous process signals",
+      "fixture": "fixtures/handoff/brk-sigtrap.c",
+      "compile": ["xcrun", "clang", "-arch", "arm64", "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "-DTEST_ONSTACK", "{source}", "-o", "{executable}"],
+      "required_launch_flags": {},
+      "timeout_seconds": 30,
+      "expected_status": 0,
+      "expected_stdout_lines": 1,
+      "polarity": "positive",
+      "negative_control": "Checks flag readback and six resumed traps with SA_ONSTACK when no alternate stack is installed.",
+      "evidence_level": "Exact native and Metal signal observations, output, and exit status."
     },
     {
       "id": "handled-udf-sigill",

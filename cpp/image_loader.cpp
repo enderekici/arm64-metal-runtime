@@ -253,6 +253,14 @@ MachImage::MachImage(const std::filesystem::path& path, bool executable, std::si
                                 command == 0x20, (dylib_use_flags & 0x8U) != 0});
         break;
       }
+      case 0xd: {  // LC_ID_DYLIB
+        if (length < 24) fail("Truncated dylib ID command");
+        const auto offset = static_cast<std::size_t>(file.word(cursor + 8));
+        if (offset < 24 || offset >= length) fail("Invalid dylib ID name");
+        install_name = bounded_string(bytes, cursor + offset, cursor + length,
+                                      "Invalid dylib ID name");
+        break;
+      }
       case 0x1b:
         if (executable) {
           if (length < 24) fail("Truncated executable UUID");
@@ -362,8 +370,8 @@ MachImage::MachImage(const std::filesystem::path& path, bool executable, std::si
   if (fixups && (legacy_rebase_opcodes || legacy_bind_opcodes ||
                  legacy_weak_bind_opcodes || legacy_lazy_bind_opcodes))
     fail("Legacy and chained dyld fixups cannot both be present");
-  if (legacy_weak_bind_opcodes)
-    fail("Legacy weak-bind coalescing semantics are unsupported");
+  if (executable && legacy_weak_bind_opcodes)
+    fail("Legacy weak-bind coalescing at startup is unsupported");
 
   if (!base || (*base & 0xfffU) != 0 || !text_section) {
     fail("Missing executable entry point or text segment");
@@ -436,6 +444,29 @@ MachImage::MachImage(const std::filesystem::path& path, bool executable, std::si
   };
   merge_legacy_binds(legacy_bind_opcodes, false);
   merge_legacy_binds(legacy_lazy_bind_opcodes, true);
+  if (legacy_weak_bind_opcodes) {
+    constexpr std::uint32_t weakDefines = 0x8000U;
+    if ((file.word(24) & weakDefines) != 0)
+      fail("Legacy weak-bind coalescing with weak definitions is unsupported");
+    const auto [start, size] = *legacy_weak_bind_opcodes;
+    const std::vector<std::uint8_t> payload(
+        bytes.begin() + static_cast<std::ptrdiff_t>(start),
+        bytes.begin() + static_cast<std::ptrdiff_t>(start + size));
+    const auto weakBinds = decode_legacy_weak_bind_opcodes(
+        payload, preferred_base, legacy_rebase_segments, memory, mapped_regions);
+    for (const auto& bind : weakBinds) {
+      if (!bind.location || bind.non_weak_definition || bind.imported.ordinal != -3)
+        fail("Legacy weak-bind override is unsupported: " + bind.imported.name);
+      const auto existing = bindings.find(*bind.location);
+      if (existing == bindings.end() || existing->second.ordinal <= 0 ||
+          existing->second.name != bind.imported.name ||
+          existing->second.addend != bind.imported.addend ||
+          existing->second.weak != bind.imported.weak) {
+        fail("Legacy weak bind needs a matching direct bind: " + bind.imported.name);
+      }
+      legacy_weak_bind_overlays.insert(*bind.location);
+    }
+  }
 
   const auto import_names = [&](const StubSection& section) {
     std::map<std::size_t, ChainedImport> result;
@@ -614,6 +645,8 @@ ExecutableImage::ExecutableImage(const std::filesystem::path& binary, bool share
     if (auto found = known.find(path.string()); found != known.end()) return found->second;
     const std::size_t base = std::max(minimum_image_address, (memory.size() + 16'383) & ~std::size_t(16'383));
     MachImage image(path, is_root, base);
+    if (!image.legacy_weak_bind_overlays.empty())
+      fail("Legacy weak-bind coalescing at startup is unsupported");
     if (loaded.size() >= 256 || image.memory.size() > max_image_size - base) fail("Guest image graph exceeds loader limits");
     memory.resize(base, 0);
     memory.insert(memory.end(), image.memory.begin(), image.memory.end());
@@ -648,6 +681,7 @@ ExecutableImage::ExecutableImage(const std::filesystem::path& binary, bool share
     LoadedImageGraphRecord record;
     record.guest_header = item.base;
     record.canonical_path = item.path;
+    record.install_name = item.image.install_name;
     record.rpaths = item.rpaths;
     record.exports = item.image.exports;
     record.dependencies.reserve(item.image.dependencies.size());
@@ -1528,7 +1562,16 @@ StagedNamedLoad ExecutableImage::stage_named_load(const std::string& requested_p
       }
       const auto target = resolve_local_dependency_path(name, canonical, executable_root, rpaths);
       if (!target) {
-        if (!dependency.weak) fail("Unable to resolve guest dylib " + name);
+        if (name.rfind("@rpath/", 0) == 0) {
+          for (const auto& loaded : loaded_image_graph) {
+            if (loaded.install_name != name) continue;
+            if (resolved.existing_header)
+              fail("Multiple loaded guest dylibs have install name " + name);
+            resolved.existing_header = loaded.guest_header;
+          }
+        }
+        if (!resolved.existing_header && !dependency.weak)
+          fail("Unable to resolve guest dylib " + name);
         resolvedDependencies.push_back(std::move(resolved));
         continue;
       }
@@ -1798,6 +1841,7 @@ StagedNamedLoad ExecutableImage::stage_named_load(const std::string& requested_p
     cacheActivationState[path] = 2;
   };
   if (requestedCachePath) stage_cache_image(*requestedCachePath, false);
+  std::map<std::string, std::uint64_t> weakOverlayTargets;
   for (auto& image : discovered) {
     for (const auto offset : image.image.initializers) {
       if (offset > std::numeric_limits<std::uint64_t>::max() - image.guest_header)
@@ -1819,6 +1863,13 @@ StagedNamedLoad ExecutableImage::stage_named_load(const std::string& requested_p
             auth != image.image.authentication.end()) binding.authentication = auth->second;
         auto [resolvedTarget, providerHeader, importedName, systemDependency] =
             resolve_import(image, entry.second);
+        if (!isStub && image.image.legacy_weak_bind_overlays.count(entry.first) != 0) {
+          if (!resolvedTarget)
+            fail("Legacy weak-bind direct target is unavailable: " + entry.second.name);
+          const auto inserted = weakOverlayTargets.emplace(entry.second.name, *resolvedTarget);
+          if (!inserted.second && inserted.first->second != *resolvedTarget)
+            fail("Legacy weak bind has competing direct targets: " + entry.second.name);
+        }
         binding.dependency_header = providerHeader;
         binding.resolved_name = importedName;
         const auto service = systemDependency ? host_service_ids_.find(entry.second.name)
@@ -1878,6 +1929,26 @@ StagedNamedLoad ExecutableImage::stage_named_load(const std::string& requested_p
     };
     append_binds(image.image.stubs, true);
     append_binds(image.image.bindings, false);
+  }
+
+  // Identical overlays can keep their direct binding when every alternative
+  // in the load transaction resolves to that same address.
+  for (const auto& overlay : weakOverlayTargets) {
+    const auto& symbol = overlay.first;
+    const auto checkTarget = [&](std::optional<std::uint64_t> alternate) {
+      if (alternate && *alternate != overlay.second)
+        fail("Legacy weak bind has a competing definition: " + symbol);
+    };
+    const auto checkHeader = [&](std::uint64_t header) {
+      std::set<ResolutionVisit> seen;
+      checkTarget(resolve_header(symbol, header, seen));
+    };
+    for (const auto& image : loaded_image_graph) checkHeader(image.guest_header);
+    for (const auto& image : loaded_image_order)
+      if (image.cache_backed) checkTarget(cached_target(image.name, symbol));
+    for (const auto& image : discovered) checkHeader(image.guest_header);
+    for (const auto& image : result.cache_images)
+      checkTarget(cached_target(image.install_name, symbol));
   }
 
   std::vector<std::size_t> order;

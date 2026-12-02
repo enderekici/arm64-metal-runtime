@@ -235,7 +235,7 @@ void Dispatcher::sigaction_call() {
         std::memcpy(&mask, bytes + 16, sizeof(mask));
         std::memcpy(&flags, bytes + 20, sizeof(flags));
         constexpr std::int32_t accepted = SA_RESTART | SA_RESETHAND | SA_NODEFER | SA_SIGINFO |
-                                          SA_NOCLDSTOP | SA_NOCLDWAIT | 0x0200;
+                                          SA_ONSTACK | SA_NOCLDSTOP | SA_NOCLDWAIT | 0x0200;
         if ((flags & ~accepted) != 0 && guest_survey::enabled()) {
             char sub[16];
             std::snprintf(sub, sizeof(sub), "0x%x", static_cast<unsigned>(flags & ~accepted));

@@ -62,8 +62,16 @@ int main(void) {
   struct sigaction action = {0};
   action.sa_sigaction = handle_trap;
   action.sa_flags = SA_SIGINFO;
+#ifdef TEST_ONSTACK
+  action.sa_flags |= SA_ONSTACK;
+#endif
   sigemptyset(&action.sa_mask);
   if (sigaction(TRAP_SIGNAL, &action, NULL) != 0) return 2;
+#ifdef TEST_ONSTACK
+  struct sigaction installed = {0};
+  if (sigaction(TRAP_SIGNAL, NULL, &installed) != 0 ||
+      (installed.sa_flags & SA_ONSTACK) == 0) return 3;
+#endif
 
   run_untaken_neighbor();
   const sig_atomic_t untaken_count = trap_count;

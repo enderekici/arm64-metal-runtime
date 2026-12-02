@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace arm64metal {
@@ -53,6 +54,8 @@ struct GuestSynchronousFault {
 // and executable regions.
 class GuestSignalRuntime final {
 public:
+    explicit GuestSignalRuntime(std::function<bool(std::uint64_t)> hasAlternateStack = {})
+        : hasAlternateStack_(std::move(hasAlternateStack)) {}
     // Merge host-raised bits into GuestSignals and return bits that the caller
     // should also publish to its process-wakeup mask. The caller obtains bits
     // from guest_signal_take() in the Darwin bridge.
@@ -102,6 +105,8 @@ public:
     void discard_thread(std::uint64_t threadId) noexcept;
 
 private:
+    void require_supported_stack(std::int32_t flags, std::uint64_t threadId) const;
+
     struct Frame {
         std::vector<std::uint64_t> registers;
         std::vector<std::uint64_t> vectors;
@@ -110,6 +115,7 @@ private:
         std::uint64_t executionContext = 0;
         std::uint64_t synchronousContext = 0;
     };
+    std::function<bool(std::uint64_t)> hasAlternateStack_;
     std::map<std::uint64_t, std::vector<Frame>> framesByThread_;
 };
 

@@ -129,8 +129,8 @@ struct LegacyWeakBind {
 // Decode Apple's legacy dyld rebase opcode stream for 64-bit pointer rebases.
 // Segment vector order must exactly match LC_SEGMENT_64 load-command order,
 // including unmapped segment entries; mapped ranges are image-backing offsets.
-// This planner is read-only and returns no operations if any opcode/slot fails
-// validation. Legacy bind streams are decoded separately below.
+// This planner is read-only and validates each opcode and slot. The command
+// may end with DONE or at its recorded length. Bind streams are separate.
 std::vector<LegacyRebase> decode_legacy_rebase_opcodes(
     const std::vector<std::uint8_t>& payload,
     std::uint64_t image_base,

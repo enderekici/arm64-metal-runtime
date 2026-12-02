@@ -3178,7 +3178,10 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
         return lookupName(symbol, *header, firstOnly);
     };
 
-    GuestSignalRuntime signalRuntime;
+    GuestSignalRuntime signalRuntime([&rawProcState](std::uint64_t threadId) {
+        const auto stack = rawProcState.alternateStacks.find(threadId);
+        return stack != rawProcState.alternateStacks.end() && stack->second.enabled;
+    });
     const auto ensureMutex = [&](std::uint64_t address) {
         auto* bytes = guestMemory.buffer(address, sizeof(pthread_mutex_t), true);
         if (guestScheduler.has_mutex(address)) return true;
@@ -4953,6 +4956,7 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
             LoadedImageGraphRecord record;
             record.guest_header = staged.guest_header;
             record.canonical_path = staged.canonical_path;
+            record.install_name = staged.image.install_name;
             record.rpaths = staged.rpaths;
             record.exports = staged.image.exports;
             record.backing_offset = static_cast<std::size_t>(allocations[index]);

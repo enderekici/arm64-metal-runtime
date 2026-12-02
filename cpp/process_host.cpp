@@ -4726,9 +4726,10 @@ HostServiceResult dispatch_guest_host_service(
                 GuestSignals::Action next{handler, static_cast<std::uint32_t>(packed),
                     static_cast<std::int32_t>(static_cast<std::uint32_t>(packed >> 32U))};
                 constexpr std::int32_t supported = SA_RESTART | SA_RESETHAND |
-                                                   SA_NODEFER | SA_SIGINFO;
+                                                   SA_NODEFER | SA_SIGINFO | SA_ONSTACK;
                 if ((next.flags & ~supported) != 0) {
-                    throw std::runtime_error("Guest sigaction flags unsupported");
+                    throw std::runtime_error("Guest sigaction flags unsupported: " +
+                        std::to_string(next.flags & ~supported));
                 }
                 action = next;
             }
@@ -4844,10 +4845,11 @@ HostServiceResult dispatch_guest_host_service(
             const auto flags = static_cast<std::uint32_t>(registers[3]);
             const auto jit_flag = static_cast<std::uint32_t>(MAP_JIT);
             const auto no_reserve_flag = static_cast<std::uint32_t>(MAP_NORESERVE);
+            const auto fixed_flag = static_cast<std::uint32_t>(MAP_FIXED);
             const bool jit_mapping = (flags & jit_flag) != 0;
-            auto anonymous_flags = flags & ~jit_flag;
-            if (jit_mapping) anonymous_flags &= ~no_reserve_flag;
-            if (jit_mapping && anonymous_flags != (MAP_PRIVATE | MAP_ANON)) {
+            const bool fixed = (flags & fixed_flag) != 0;
+            const auto anonymous_flags = flags & ~(jit_flag | no_reserve_flag | fixed_flag);
+            if (jit_mapping && (fixed || anonymous_flags != (MAP_PRIVATE | MAP_ANON))) {
                 set_errno(EINVAL);
                 registers[0] = failure;
                 break;
@@ -4855,7 +4857,8 @@ HostServiceResult dispatch_guest_host_service(
             if (anonymous_flags == (MAP_PRIVATE | MAP_ANON)) {
                 const auto protection = static_cast<std::uint32_t>(registers[2]);
                 if (page_size == 0 || (page_size & (page_size - 1)) != 0 ||
-                    registers[0] != 0 || registers[1] == 0 ||
+                    (fixed ? registers[0] == 0 || (registers[0] & (page_size - 1)) != 0
+                           : registers[0] != 0) || registers[1] == 0 ||
                     registers[1] > std::numeric_limits<std::uint64_t>::max() - (page_size - 1) ||
                     (protection & ~7U) != 0 ||
                     (jit_mapping && protection != 0 && protection != 7U) ||
@@ -4874,18 +4877,20 @@ HostServiceResult dispatch_guest_host_service(
                     registers[0] = failure;
                     break;
                 }
-                if (!state.machVmAllocate) {
+                if (fixed ? !state.machVmOverwrite : !state.machVmAllocate) {
                     set_errno(ENOMEM);
                     registers[0] = failure;
                     break;
                 }
                 const auto length = (registers[1] + page_size - 1) & ~(page_size - 1);
-                std::uint64_t address = 0;
+                std::uint64_t address = fixed ? registers[0] : 0;
                 const std::uint32_t effective_protection = jit_mapping
                     ? (protection == 0 ? 0U : (state.jitWriteProtected ? 5U : 3U))
                     : protection;
-                const auto result = state.machVmAllocate(length, page_size,
-                    effective_protection, 7, address, jit_mapping, 1, 0);
+                const auto result = fixed
+                    ? state.machVmOverwrite(address, length, effective_protection, 7, 1, 0)
+                    : state.machVmAllocate(length, page_size,
+                          effective_protection, 7, address, jit_mapping, 1, 0);
                 if (result != 0) {
                     set_errno(ENOMEM);
                     registers[0] = failure;

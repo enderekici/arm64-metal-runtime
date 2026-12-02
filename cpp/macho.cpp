@@ -12,6 +12,11 @@ namespace {
 
 [[noreturn]] void fail(const std::string& message) { throw std::runtime_error(message); }
 
+bool same_import(const ChainedImport& left, const ChainedImport& right) {
+  return left.name == right.name && left.ordinal == right.ordinal &&
+         left.weak == right.weak && left.addend == right.addend;
+}
+
 bool supported_arm64_subtype(std::uint64_t subtype, bool allow_arm64e) {
   switch (subtype & 0x00ffffffU) {
     case 0:
@@ -596,7 +601,6 @@ std::vector<LegacyRebase> decode_legacy_rebase_opcodes(
   std::optional<std::size_t> segment_index;
   std::uint64_t segment_offset = 0;
   std::uint8_t rebase_type = kRebaseTypePointer;
-  bool finished = false;
 
   const auto selected_segment = [&]() -> const LegacyRebaseSegment& {
     if (!segment_index || *segment_index >= segments.size()) {
@@ -667,7 +671,6 @@ std::vector<LegacyRebase> decode_legacy_rebase_opcodes(
     switch (opcode) {
       case kRebaseDone:
         if (immediate != 0) fail("Invalid legacy rebase DONE opcode");
-        finished = true;
         cursor = payload.size();
         break;
       case kSetType:
@@ -741,7 +744,6 @@ std::vector<LegacyRebase> decode_legacy_rebase_opcodes(
         }());
     }
   }
-  if (!finished) fail("Legacy rebase stream has no DONE opcode");
   return planned;
 }
 
@@ -784,7 +786,7 @@ std::vector<LegacyBind> decode_legacy_bind_opcodes(
   }
 
   std::vector<LegacyBind> planned;
-  std::set<std::size_t> visited;
+  std::map<std::size_t, std::size_t> visited;
   std::optional<std::size_t> segment_index;
   std::uint64_t segment_offset = 0;
   std::int64_t ordinal = 0;
@@ -846,10 +848,19 @@ std::vector<LegacyBind> decode_legacy_bind_opcodes(
         break;
       }
     }
-    if (!mapped || !visited.insert(location).second) fail("Invalid or duplicate legacy bind slot");
-    planned.push_back({location,
-                       ChainedImport{symbol, ordinal, (symbol_flags & kWeakImportFlag) != 0, addend},
-                       (symbol_flags & kNonWeakDefinitionFlag) != 0, lazy_stream, lazy_record});
+    if (!mapped) fail("Invalid legacy bind slot");
+    const LegacyBind binding{location,
+        ChainedImport{symbol, ordinal, (symbol_flags & kWeakImportFlag) != 0, addend},
+        (symbol_flags & kNonWeakDefinitionFlag) != 0, lazy_stream, lazy_record};
+    const auto inserted = visited.emplace(location, planned.size());
+    if (!inserted.second) {
+      const auto& prior = planned[inserted.first->second];
+      if (lazy_stream || prior.non_weak_definition != binding.non_weak_definition ||
+          !same_import(prior.imported, binding.imported))
+        fail("Conflicting duplicate legacy bind slot");
+      return;
+    }
+    planned.push_back(binding);
   };
   const auto read_sleb = [&payload](std::size_t& cursor) {
     std::uint64_t result = 0;
@@ -1013,7 +1024,7 @@ std::vector<LegacyWeakBind> decode_legacy_weak_bind_opcodes(
   }
 
   std::vector<LegacyWeakBind> planned;
-  std::set<std::size_t> visited;
+  std::map<std::size_t, std::size_t> visited;
   std::optional<std::size_t> segment_index;
   std::uint64_t segment_offset = 0;
   std::int64_t ordinal = -3;
@@ -1061,12 +1072,19 @@ std::vector<LegacyWeakBind> decode_legacy_weak_bind_opcodes(
         break;
       }
     }
-    if (!mapped || !visited.insert(location).second) {
-      fail("Invalid or duplicate legacy weak-bind slot");
+    if (!mapped) fail("Invalid legacy weak-bind slot");
+    const LegacyWeakBind binding{location,
+        ChainedImport{symbol, ordinal, (symbol_flags & kWeakImportFlag) != 0, addend},
+        (symbol_flags & kNonWeakDefinitionFlag) != 0};
+    const auto inserted = visited.emplace(location, planned.size());
+    if (!inserted.second) {
+      const auto& prior = planned[inserted.first->second];
+      if (prior.non_weak_definition != binding.non_weak_definition ||
+          !same_import(prior.imported, binding.imported))
+        fail("Conflicting duplicate legacy weak-bind slot");
+      return;
     }
-    planned.push_back({location,
-                       ChainedImport{symbol, ordinal, (symbol_flags & kWeakImportFlag) != 0, addend},
-                       (symbol_flags & kNonWeakDefinitionFlag) != 0});
+    planned.push_back(binding);
   };
   const auto read_sleb = [&payload](std::size_t& cursor) {
     std::uint64_t result = 0;
