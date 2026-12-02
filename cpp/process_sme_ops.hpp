@@ -112,8 +112,7 @@ inline std::optional<Instruction> lower_sme_instruction(std::uint32_t bits,
   }
 
   // MOV ZA slice, Pg/M, Z.S.
-  if ((bits & 0xffff0000U) == 0xc0800000U) {
-    if (((bits >> 22) & 3U) != 2U) return std::nullopt;
+  if ((bits & 0xffff0010U) == 0xc0800000U) {
     const auto zn = (bits >> 5) & 31U;
     const auto offset = bits & 3U;
     const auto tile = (bits >> 2) & 3U;

@@ -46,6 +46,7 @@ int main() {
       !mov_zero || mov_zero->code[1] != "sme_mov_zero_s(x, 0u);" ||
       !mova_to_za || mova_to_za->code[1] !=
           "sme_mova_to_za_s(x, 1u, 0u, 0u, 0u, 0u, false);" ||
+      lower_sme_instruction(0xc0800030U, 0x300d).has_value() ||
       !mova || mova->code[1] != "sme_mova_s(x, 0u, 0u, 0u, 0u, 0u, false);" ||
       !mova_fields ||
       mova_fields->code[1] != "sme_mova_s(x, 17u, 3u, 2u, 2u, 3u, false);" ||
