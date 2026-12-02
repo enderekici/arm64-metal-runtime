@@ -189,45 +189,12 @@ for tier in c1 c2; do
         -cp "$probe_dir/classes" HotWorkload || exit 1
     test "$(cat "$run_dir/$profile_label.native.status")" = 0
     test "$(cat "$run_dir/$profile_label.guest.status")" = 0
-    python3 - "$run_dir/$profile_label.native.stdout" "$compiler" <<'PY'
-import re
-import sys
-
-stdout = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-compiler = sys.argv[2]
-assert "iterations=500000 checksum=4045347071" in stdout
-assert re.search(
-    rf"Compiled method \({compiler}\).*HotWorkload::mix \(16 bytes\)", stdout
-), f"native HotWorkload::mix compilation was not observed at {compiler}"
-PY
-    python3 - "$run_dir/$profile_label.guest.stdout" \
-        "$run_dir/$profile_label.guest.stderr" "$compiler" <<'PY'
-import re
-import sys
-
-stdout_path, trace_path, compiler = sys.argv[1:]
-stdout = open(stdout_path, encoding="utf-8", errors="replace").read()
-trace = open(trace_path, encoding="utf-8", errors="replace").read()
-assert "iterations=500000 checksum=4045347071" in stdout
-header = re.search(
-    rf"Compiled method \({compiler}\).*HotWorkload::mix \(16 bytes\)", stdout
-)
-assert header, f"HotWorkload::mix did not compile with {compiler}"
-tail = stdout[header.end():]
-range_match = re.search(r"main code\s+\[0x([0-9a-f]+),0x([0-9a-f]+)\]", tail)
-assert range_match, "compiled HotWorkload::mix code range missing"
-start, end = (int(value, 16) for value in range_match.groups())
-assert end > start
-events = re.findall(
-    r"event=(compile-start|dispatch-start) pc=0x([0-9a-f]+)", trace
-)
-compiled = any(name == "compile-start" and start <= int(pc, 16) < end
-               for name, pc in events)
-dispatched = any(name == "dispatch-start" and start <= int(pc, 16) < end
-                 for name, pc in events)
-assert compiled, "runtime never translated the HotWorkload::mix JIT code range"
-assert dispatched, "runtime trace did not observe dispatch in the JIT code range"
-PY
+    python3 "$repo_root/fixtures/handoff/java/check-jit-trace.py" \
+        "$run_dir/$profile_label.native.stdout" "$run_dir/$profile_label.native.stderr" \
+        "$compiler" HotWorkload mix 'iterations=500000 checksum=4045347071' stdout 0
+    python3 "$repo_root/fixtures/handoff/java/check-jit-trace.py" \
+        "$run_dir/$profile_label.guest.stdout" "$run_dir/$profile_label.guest.stderr" \
+        "$compiler" HotWorkload mix 'iterations=500000 checksum=4045347071' stdout 1
     test "$(tail -n 1 "$run_dir/$profile_label.guest.stdout")" = \
         'iterations=500000 checksum=4045347071'
 done
