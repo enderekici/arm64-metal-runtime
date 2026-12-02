@@ -111,6 +111,22 @@ inline std::optional<Instruction> lower_sme_instruction(std::uint32_t bits,
                false);
   }
 
+  // MOV ZA slice, Pg/M, Z.S.
+  if ((bits & 0xffff0000U) == 0xc0800000U) {
+    if (((bits >> 22) & 3U) != 2U) return std::nullopt;
+    const auto zn = (bits >> 5) & 31U;
+    const auto offset = bits & 3U;
+    const auto tile = (bits >> 2) & 3U;
+    const auto pred = (bits >> 10) & 7U;
+    const auto slice_reg = (bits >> 13) & 3U;
+    const bool vertical = ((bits >> 15) & 1U) != 0;
+    return one(pc, "sme_mova_to_za_s(x, " + std::to_string(zn) + "u, " +
+                   std::to_string(pred) + "u, " + std::to_string(tile) +
+                   "u, " + std::to_string(slice_reg) + "u, " +
+                   std::to_string(offset) + "u, " +
+                   (vertical ? "true" : "false") + ");", true);
+  }
+
   // MOV Zd.S, Pg/M, ZAn{H,V}.S[Ws,offset].
   constexpr std::uint32_t mova_fixed_mask = 0xffff0200U;
   if ((bits & mova_fixed_mask) == 0xc0820000U) {

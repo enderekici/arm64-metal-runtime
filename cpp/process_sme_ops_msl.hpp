@@ -62,6 +62,26 @@ void sme_mov_zero_s(device ulong *state, uint reg) {
         sme_set_z_byte(state, reg, lane, uchar(0));
 }
 
+void sme_mova_to_za_s(device ulong *state, uint zn, uint pred_reg, uint tile,
+                       uint slice_reg, uint offset, bool vertical) {
+    uint slice = (uint(state[12u + slice_reg]) + offset) % 16u;
+    ulong pred = state[1076u + pred_reg];
+    device ulong *za = state + 1092u;
+    for (uint lane = 0u; lane < 16u; ++lane) {
+        if (((pred >> (lane * 4u)) & 1ul) == 0ul) continue;
+        uint physical_row = vertical ? 4u * lane + tile : 4u * slice + tile;
+        uint column = vertical ? slice : lane;
+        uint word_index = physical_row * 8u + column / 2u;
+        uint shift = (column & 1u) * 32u;
+        uint value = uint(sme_z_byte(state, zn, lane * 4u)) |
+                     (uint(sme_z_byte(state, zn, lane * 4u + 1u)) << 8u) |
+                     (uint(sme_z_byte(state, zn, lane * 4u + 2u)) << 16u) |
+                     (uint(sme_z_byte(state, zn, lane * 4u + 3u)) << 24u);
+        ulong mask = 0xfffffffful << shift;
+        za[word_index] = (za[word_index] & ~mask) | (ulong(value) << shift);
+    }
+}
+
 int sme_s8(uchar value) {
     return value < 128u ? int(value) : int(value) - 256;
 }

@@ -24,6 +24,7 @@ int main() {
   const auto ptrue = lower_sme_instruction(0x2598e3e0U, 0x3000);
   const auto mov_imm = lower_sme_instruction(0x2538c120U, 0x3004);
   const auto mov_zero = lower_sme_instruction(0x25b8c000U, 0x3008);
+  const auto mova_to_za = lower_sme_instruction(0xc0800020U, 0x300b);
   const auto mova = lower_sme_instruction(0xc0820000U, 0x300c);
   const auto mova_fields = lower_sme_instruction(0xc0824d71U, 0x300d);
   const auto str_z = lower_sme_instruction(0xe5804000U, 0x3010);
@@ -43,6 +44,8 @@ int main() {
   if (!ptrue || ptrue->code[1] != "sme_ptrue(x, 0u, 31u, 4u);" ||
       !mov_imm || mov_imm->code[1] != "sme_mov_imm_b(x, 0u, 9u);" ||
       !mov_zero || mov_zero->code[1] != "sme_mov_zero_s(x, 0u);" ||
+      !mova_to_za || mova_to_za->code[1] !=
+          "sme_mova_to_za_s(x, 1u, 0u, 0u, 0u, 0u, false);" ||
       !mova || mova->code[1] != "sme_mova_s(x, 0u, 0u, 0u, 0u, 0u, false);" ||
       !mova_fields ||
       mova_fields->code[1] != "sme_mova_s(x, 17u, 3u, 2u, 2u, 3u, false);" ||

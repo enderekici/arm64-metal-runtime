@@ -29,6 +29,8 @@ FLAGM2_FIXTURE := $(BUILD)/flagm2
 FLAGM_RESERVED_FIXTURE := $(BUILD)/flagm-reserved
 SME_NATIVE_FIXTURE := $(BUILD)/sme-smopa-oracle
 SME_DECODER_FIXTURE := $(BUILD)/sme-decoder-helper
+SME_MOVA_FIXTURE := $(BUILD)/sme-mova-to-za
+SME_MOVA_GPULOCK ?= $(ARM64_METAL_GPULOCK)
 
 .PHONY: all verify verify-cfinv verify-function-stream verify-cache verify-apps verify-java bundle
 all: $(RUNTIME) $(GUEST) $(CONSOLE) $(STREAMS) $(INDIRECT) $(REBASED) $(UNSIGNED_CALL) $(DATA_AUTH) $(LINKED) $(REGION) $(PIPE) $(SIGNAL) $(VECTOR) $(HEAP) $(THREADS) $(MEMORY)
@@ -76,6 +78,25 @@ verify-cfinv: $(RUNTIME) $(CFINV_FIXTURE) $(FLAGM_FIXTURE) $(FLAGM2_FIXTURE) $(F
 $(SME_NATIVE_FIXTURE): fixtures/handoff/sme-smopa-oracle.c | $(BUILD)
 	xcrun clang -target arm64-apple-macos26 -isysroot "$$(xcrun --show-sdk-path)" \
 		-mcpu=apple-m4 -O2 -Wall -Wextra -Werror "$<" -o "$@"
+
+$(SME_MOVA_FIXTURE): fixtures/handoff/sme-mova-to-za.c | $(BUILD)
+	xcrun clang -arch arm64 -march=armv8.5-a -O2 -Wall -Wextra -Werror "$<" -o "$@"
+
+.PHONY: verify-sme-mova-to-za
+verify-sme-mova-to-za: $(SME_MOVA_FIXTURE) $(RUNTIME)
+	@set -eu; \
+	  native_out="$(BUILD)/sme-mova-to-za.native.out"; \
+	  guest_out="$(BUILD)/sme-mova-to-za.guest.out"; \
+	  guest_err="$(BUILD)/sme-mova-to-za.guest.err"; \
+	  "$(SME_MOVA_FIXTURE)" >"$$native_out"; \
+	  if [ -n "$(SME_MOVA_GPULOCK)" ]; then \
+	    "$(SME_MOVA_GPULOCK)" "$(RUNTIME)" launch "$(SME_MOVA_FIXTURE)" >"$$guest_out" 2>"$$guest_err"; \
+	  else \
+	    "$(RUNTIME)" launch "$(SME_MOVA_FIXTURE)" >"$$guest_out" 2>"$$guest_err"; \
+	  fi; \
+	  cmp "$$native_out" "$$guest_out"; \
+	  test ! -s "$$guest_err"; \
+	  cat "$$guest_out"
 
 verify-sme-native: $(SME_NATIVE_FIXTURE)
 	"$(SME_NATIVE_FIXTURE)"
