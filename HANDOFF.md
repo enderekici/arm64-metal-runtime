@@ -13,10 +13,11 @@ the launch, interpreter, component, unchanged CLI, compression, and JNI
 entry checks in `COMPATIBILITY.md`.
 
 The JVM follow-up adds dyld UUID lookup and the loader, signal, memory
-reservation, and condition-variable contracts observed during Azul 26.0.1
-startup. Keep whole-app checks tied to exact packages. The extracted
-launchers, package hashes, pinned Arm inventory and per-case receipts are
-under `/Users/ender/code/evamcep/arm64-metal-work/logs/resume-20261202/`.
+reservation, condition-variable, and formatted-output contracts observed
+during Azul 26.0.1 startup. The final package is built from `e1ab2ef`.
+Keep whole-app checks tied to exact packages. The extracted launchers,
+package hashes, pinned Arm inventory and per-case receipts are under
+`/Users/ender/code/evamcep/arm64-metal-work/logs/resume-20261202/`.
 
 ## Previous SME checkpoint
 

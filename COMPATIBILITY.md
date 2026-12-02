@@ -63,9 +63,37 @@ HotSpot `jio_fprintf`, where guest `vfprintf` rejected a conversion.
 The follow-up `tar` listing rerun timed out at 500 seconds. The earlier
 package's passing listing took about 23 minutes.
 
-See `dyld-uuid/`, `loader-final/`, `loader-signal/`, `runtime-final/`, and
-`condattr/` under `/Users/ender/code/evamcep/arm64-metal-work/logs/resume-20261202/`
-for the package hashes and native/guest receipts.
+The diagnostic replay identified the format as `[%-*s]`. The package from
+`e1ab2ef372ac34db5baaedab55f90451d0985813` supports dynamic width and left
+alignment for the existing format conversions. The native and Metal probe
+agree on output, exit status, and `vfprintf`'s byte count. It also checks
+negative widths and preservation of the next variadic argument. The prior
+launcher fails the same probe. The final archive SHA-256 is
+`eda1b6caedfcf3ab5a552100116bc1c762191d4f38f87bf0f2565ada5e35516d`, and the
+launcher SHA-256 is `130de3a6ece8999a67c00818e6b06f7922e6073f3bf48a58080d9f9b2a930bce`.
+This package passed 42 launch comparisons, 2,048 function comparisons, and
+all 32 component cases, including two expected failures. The interpreter,
+demand-cache, 29 unchanged CLI checks, and compression suite also passed.
+
+The full JNI VM probe now reaches HotSpot's main-stack guard setup. HotSpot
+reports an `mprotect` failure for 49,152 bytes at guest address `0x1100c1c0`.
+The guest emitted an `hs_err` report and reached the 900-second watchdog
+while still in HotSpot's error-reporting path.
+The focused `printf-width/main-stack-guard/` probe guards and restores its
+first three main-stack pages on native. With shared-cache initialization
+enabled, the launcher reports an unaligned base and returns `EINVAL`. The
+default launch reports a page-aligned base and returns `ENOMEM`.
+Bootstrap metadata currently occupies the bottom of the advertised main
+stack. Stack bounds and page-protection ownership need to exclude that
+metadata before the guest can install these guard pages.
+
+A warm Azul 26.0.1 `java -version` holdout on `530e90a` timed out after
+1,300 seconds without printing a version. The native command exited 0.
+
+See `dyld-uuid/`, `loader-final/`, `loader-signal/`, `runtime-final/`,
+`condattr/`, `format-diagnostic/`, and `printf-width/` under
+`/Users/ender/code/evamcep/arm64-metal-work/logs/resume-20261202/` for the
+package hashes and native/guest receipts.
 
 **Previous priority checkpoint (2026-11-18):** Full ARM64 instruction coverage on Metal and unchanged CLI compatibility remain first, with AppKit last. The immutable package was built from `f174ac0d8d82570505170f33ef71a27ad7d15aa6`. Archive SHA-256 `0a3c725cd334c5039da68a9b2725755ab55380dbd66d65122ca80c9a8e9cc77f`, launcher `deb9ee31a53b2003be9715812783ad8ca5a6f1d78f6485d86f001b24d2451842`, and metallib `35e5d82de90d8d6d27dfdbe54887963d7d769866f338d047b0a1ca726d65b929`. Build and bundle status files both report 0. Package and gate receipts are in `/Users/ender/code/evamcep/arm64-metal-work/logs/sme-next-nprYZ6/release-final/`.
 
