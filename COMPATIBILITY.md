@@ -63,6 +63,20 @@ These runs overlapped startup and regression work. Receipts for the archive,
 checks and timings are under
 `/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/name-release/`.
 
+The archive built from `79ba917f276eb548a4281cca631e0322d8496f18` fixes the
+guardless worker stack lower bound. A worker with a guard still uses its guard
+end. The same two-worker fixture failed at host service 32 on the preceding
+archive and matched native in translated and interpreter modes on this archive.
+The launch, function, main-stack, pthread-name, and 32 component comparisons
+also passed.
+
+The archive SHA-256 is
+`418e667adcbd0e4cd87f72bdb1a106c3ad79de410b6a1ec0ce7c27aee94da939`.
+The launcher SHA-256 is
+`19084cd8bcd03f4e8bb0d198415ff6b42c7195aa23bd20092537e33406a2df83`.
+Its archive and receipts are under
+`/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/chkstk-release/`.
+
 ## 2026-12-02 checkpoint
 
 The package was built from `8e4f92993c27c4fbb169409fd9cbb037c95426c6` on Apple M4 Pro, macOS
