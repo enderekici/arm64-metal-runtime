@@ -187,16 +187,10 @@ ProcessBootstrapResult build_process_bootstrap(ProcessBootstrapInput input) {
     result.mainHeader = input.mainHeader;
     result.activePlatform = input.activePlatform;
     result.objectiveCClassCount = input.objectiveCClassCount;
-    result.stack.begin = input.mappingBackingEnd;
+    result.stack.begin = checked_align(input.mappingBackingEnd, input.pageSize);
     result.stack.end = checked_add(result.stack.begin, input.stackBytes,
                                    "Guest stack address overflow");
-    result.heap.begin = result.stack.end;
-    result.heap.end = checked_add(result.heap.begin, input.heapBytes,
-                                  "Guest heap address overflow");
-    if (result.heap.end > std::numeric_limits<std::size_t>::max()) {
-        throw std::length_error("Guest process memory exceeds host address space");
-    }
-    result.memory.resize(static_cast<std::size_t>(result.heap.end), 0);
+    result.metadata.begin = result.stack.end;
 
     std::vector<std::string> argv;
     argv.reserve(input.arguments.size() + 1);
@@ -212,7 +206,30 @@ ProcessBootstrapResult build_process_bootstrap(ProcessBootstrapInput input) {
     argv.insert(argv.end(), std::make_move_iterator(input.arguments.begin()),
                 std::make_move_iterator(input.arguments.end()));
 
-    std::uint64_t cursor = result.stack.begin;
+    std::uint64_t metadataCapacity = 32U * 1024U + input.runeLocaleByteCount;
+    const auto reserveString = [&metadataCapacity](const std::string& value) {
+        metadataCapacity = checked_add(metadataCapacity,
+            checked_add(static_cast<std::uint64_t>(value.size()), 1,
+                        "Guest metadata size overflow"),
+            "Guest metadata size overflow");
+    };
+    for (const auto& argument : argv) reserveString(argument);
+    reserveString(basename(input.executablePath));
+    for (const auto& entry : input.environment) reserveString(entry);
+    reserveString("executable_path=" + result.resolvedExecutablePath);
+    reserveString("ptr_munge=ffffffffffffffff");
+    const auto pointerCount = static_cast<std::uint64_t>(argv.size() +
+        input.environment.size() + 2U);
+    metadataCapacity = checked_add(metadataCapacity, pointerCount * 8U,
+                                   "Guest metadata size overflow");
+    const auto metadataCapacityEnd = checked_add(result.metadata.begin,
+        metadataCapacity, "Guest metadata address overflow");
+    if (metadataCapacityEnd > std::numeric_limits<std::size_t>::max()) {
+        throw std::length_error("Guest bootstrap metadata exceeds host address space");
+    }
+    result.memory.resize(static_cast<std::size_t>(metadataCapacityEnd), 0);
+
+    std::uint64_t cursor = result.metadata.begin;
     std::vector<std::uint64_t> argument_pointers;
     argument_pointers.reserve(argv.size());
     for (const auto& argument : argv) {
@@ -296,10 +313,17 @@ ProcessBootstrapResult build_process_bootstrap(ProcessBootstrapInput input) {
     constexpr std::uint64_t scratch_bytes = 4096 + 6 * sizeof(std::uint64_t);
     const auto scratch_end = checked_add(result.scratchAddress, scratch_bytes,
                                          "Guest scratch overflow");
-    constexpr std::uint64_t reserved_stack = 16 * 1024;
-    if (result.stack.end < reserved_stack || scratch_end > result.stack.end - reserved_stack) {
-        throw std::runtime_error("Guest process vectors leave insufficient stack space");
+    if (scratch_end > metadataCapacityEnd) {
+        throw std::runtime_error("Guest process vectors exceed bootstrap metadata space");
     }
+    result.metadata.end = checked_align(scratch_end, input.pageSize);
+    result.heap.begin = result.metadata.end;
+    result.heap.end = checked_add(result.heap.begin, input.heapBytes,
+                                  "Guest heap address overflow");
+    if (result.heap.end > std::numeric_limits<std::size_t>::max()) {
+        throw std::length_error("Guest process memory exceeds host address space");
+    }
+    result.memory.resize(static_cast<std::size_t>(result.heap.end), 0);
 
     for (std::size_t index = 0; index < argument_pointers.size(); ++index) {
         store_u64(result.memory, result.vectorBase + index * 8, argument_pointers[index]);
@@ -4531,7 +4555,14 @@ HostServiceResult dispatch_guest_host_service(
                 registers[0] = failure;
                 break;
             }
-            auto* destination = memory.buffer(registers[1], registers[2], true);
+            std::uint8_t* destination = nullptr;
+            try {
+                destination = memory.buffer(registers[1], registers[2], true);
+            } catch (const std::out_of_range&) {
+                set_errno(EFAULT);
+                registers[0] = failure;
+                break;
+            }
             if (registers[2] != 0 && (status_flags(descriptor) & O_NONBLOCK) != 0 &&
                 !ready_for_io(descriptor, POLLIN)) {
                 set_errno(EAGAIN);

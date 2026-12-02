@@ -116,6 +116,7 @@ struct ProcessBootstrapResult {
     std::vector<std::uint64_t> registers;
     std::vector<GuestMemoryRange> readOnlyRanges;
     GuestMemoryRange stack;
+    GuestMemoryRange metadata;
     GuestMemoryRange heap;
     std::uint64_t argcAddress = 0;
     std::uint64_t argvAddress = 0;

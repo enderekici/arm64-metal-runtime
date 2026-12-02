@@ -2388,10 +2388,16 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
                 static_cast<std::uint64_t>(segment.end)});
         }
     }
-    for (const auto& range : {bootstrap.stack, bootstrap.heap}) {
+    for (const auto& range : {bootstrap.stack, bootstrap.metadata, bootstrap.heap}) {
         if (range.begin < range.end && range.end <= guestMemory.size()) {
             guestMemory.add_guest_range(range);
         }
+    }
+    const auto mainStackProtectionRange = bootstrap.stack;
+    if (bootstrap.pageSize == 0 ||
+        mainStackProtectionRange.begin % bootstrap.pageSize != 0 ||
+        mainStackProtectionRange.end % bootstrap.pageSize != 0) {
+        throw std::runtime_error("Guest main stack protection range is invalid");
     }
     std::set<std::uint64_t> objcWritableBackings;
     std::optional<std::uint64_t> tproWritableThread;
@@ -2482,7 +2488,7 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
     process_msl::Config config;
     config.linear_image_end = image.linear_image_end;
     config.mapping_backing_end = image.mapping_backing_end();
-    config.writable_regions.reserve(image.writable_regions.size() + 1);
+    config.writable_regions.reserve(image.writable_regions.size() + 2);
     for (const auto& range : image.writable_regions) {
         if (range.first < 0 || range.second < range.first) {
             throw std::runtime_error("Executable image has an invalid writable range");
@@ -2493,6 +2499,7 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
     config.writable_regions.push_back({
         static_cast<std::uint64_t>(bootstrap.stack.begin),
         static_cast<std::uint64_t>(bootstrap.stack.end)});
+    config.writable_regions.push_back({bootstrap.metadata.begin, bootstrap.metadata.end});
 
     // The lower bound remains the current thread's errno slot. The linear heap
     // above it remains writable by existing policy, including reclaimed
@@ -2521,9 +2528,13 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
                 [&page](const auto& item) {
                     return page.first >= item.second.begin && page.first < item.second.end;
                 });
-            if (guard == threadStackGuards.end() ||
-                bootstrap.pageSize > guard->second.end - page.first) {
-                throw std::logic_error("Protected guest page has no owning stack guard");
+            const bool mainStackPage = page.first >= mainStackProtectionRange.begin &&
+                page.first < mainStackProtectionRange.end &&
+                bootstrap.pageSize <= mainStackProtectionRange.end - page.first;
+            const bool workerGuardPage = guard != threadStackGuards.end() &&
+                bootstrap.pageSize <= guard->second.end - page.first;
+            if (!mainStackPage && !workerGuardPage) {
+                throw std::logic_error("Protected guest page has no owning stack range");
             }
             writableTable.push_back(page.first);
             writableTable.push_back(page.first + bootstrap.pageSize);
@@ -7377,7 +7388,9 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
             threadStackGuards.end(), [begin, end](const auto& item) {
                 return begin >= item.second.begin && end <= item.second.end;
             });
-        if (stackGuard != threadStackGuards.end()) {
+        const bool mainStackRange = begin >= mainStackProtectionRange.begin &&
+            end <= mainStackProtectionRange.end;
+        if (stackGuard != threadStackGuards.end() || mainStackRange) {
             if (setMaximum || (protection & ~3U) != 0) return kernProtectionFailure;
             for (auto page = begin; page < end; page += pageSize) {
                 if (protection == 3U) {

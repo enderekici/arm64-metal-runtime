@@ -31,6 +31,8 @@ SME_NATIVE_FIXTURE := $(BUILD)/sme-smopa-oracle
 SME_DECODER_FIXTURE := $(BUILD)/sme-decoder-helper
 SME_MOVA_FIXTURE := $(BUILD)/sme-mova-to-za
 SME_MOVA_GPULOCK ?= $(ARM64_METAL_GPULOCK)
+MAIN_STACK_GUARD_FIXTURE := $(BUILD)/main-stack-guard
+MAIN_STACK_GUARD_GPULOCK ?= $(ARM64_METAL_GPULOCK)
 
 .PHONY: all verify verify-cfinv verify-function-stream verify-cache verify-apps verify-java bundle
 all: $(RUNTIME) $(GUEST) $(CONSOLE) $(STREAMS) $(INDIRECT) $(REBASED) $(UNSIGNED_CALL) $(DATA_AUTH) $(LINKED) $(REGION) $(PIPE) $(SIGNAL) $(VECTOR) $(HEAP) $(THREADS) $(MEMORY)
@@ -97,6 +99,32 @@ verify-sme-mova-to-za: $(SME_MOVA_FIXTURE) $(RUNTIME)
 	  cmp "$$native_out" "$$guest_out"; \
 	  test ! -s "$$guest_err"; \
 	  cat "$$guest_out"
+
+$(MAIN_STACK_GUARD_FIXTURE): fixtures/handoff/main-stack-guard.c | $(BUILD)
+	xcrun clang -arch arm64 -O2 -Wall -Wextra -Werror "$<" -o "$@"
+
+.PHONY: verify-main-stack-guard
+verify-main-stack-guard: $(MAIN_STACK_GUARD_FIXTURE) $(RUNTIME) $(CPP_INTERPRETER_METALLIB)
+	@set -eu; \
+	  run_dir="$(BUILD)/main-stack-guard-results"; mkdir -p "$$run_dir"; \
+	  (ulimit -S -s 8192; "$(MAIN_STACK_GUARD_FIXTURE)") >"$$run_dir/native.out" 2>"$$run_dir/native.err"; \
+	  set +e; \
+	  if [ -n "$(MAIN_STACK_GUARD_GPULOCK)" ]; then \
+	    ARM64_METAL_INTERPRETER=0 "$(MAIN_STACK_GUARD_GPULOCK)" "$(RUNTIME)" launch "$(MAIN_STACK_GUARD_FIXTURE)" >"$$run_dir/translated.out" 2>"$$run_dir/translated.err"; translated_rc=$$?; \
+	    ARM64_METAL_INTERPRETER=1 ARM64_METAL_INTERPRETER_LIBRARY="$(abspath $(CPP_INTERPRETER_METALLIB))" ARM64_METAL_TRACE=1 "$(MAIN_STACK_GUARD_GPULOCK)" "$(RUNTIME)" launch "$(MAIN_STACK_GUARD_FIXTURE)" >"$$run_dir/interpreter.out" 2>"$$run_dir/interpreter.err"; interpreter_rc=$$?; \
+	  else \
+	    ARM64_METAL_INTERPRETER=0 "$(RUNTIME)" launch "$(MAIN_STACK_GUARD_FIXTURE)" >"$$run_dir/translated.out" 2>"$$run_dir/translated.err"; translated_rc=$$?; \
+	    ARM64_METAL_INTERPRETER=1 ARM64_METAL_INTERPRETER_LIBRARY="$(abspath $(CPP_INTERPRETER_METALLIB))" ARM64_METAL_TRACE=1 "$(RUNTIME)" launch "$(MAIN_STACK_GUARD_FIXTURE)" >"$$run_dir/interpreter.out" 2>"$$run_dir/interpreter.err"; interpreter_rc=$$?; \
+	  fi; \
+	  set -e; \
+	  test "$$translated_rc" -eq 0; test "$$interpreter_rc" -eq 0; \
+	  cmp "$$run_dir/native.out" "$$run_dir/translated.out"; \
+	  cmp "$$run_dir/native.out" "$$run_dir/interpreter.out"; \
+	  cmp "$$run_dir/native.err" "$$run_dir/translated.err"; \
+	  sed '/^arm64-metal trace /d' "$$run_dir/interpreter.err" >"$$run_dir/interpreter.clean.err"; \
+	  cmp "$$run_dir/native.err" "$$run_dir/interpreter.clean.err"; \
+	  grep -q 'event=interpreter-pipeline-ready' "$$run_dir/interpreter.err"; \
+	  cat "$$run_dir/native.out"; echo "verify-main-stack-guard receipts: $$run_dir"
 
 verify-sme-native: $(SME_NATIVE_FIXTURE)
 	"$(SME_NATIVE_FIXTURE)"
