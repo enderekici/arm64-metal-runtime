@@ -338,6 +338,8 @@ struct HostServiceState {
     // Optional aggregate timing hook for the central host-service dispatcher.
     std::function<void(double)> recordPerformanceHostService;
     std::function<std::size_t()> guestThreadCount;
+    std::function<std::uint64_t()> currentGuestThreadId;
+    std::function<std::string*(std::uint64_t)> guestThreadName;
 
     HostServiceState() = default;
     HostServiceState(const HostServiceState&) = delete;

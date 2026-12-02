@@ -2709,6 +2709,13 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
     hostServiceState.guestThreadCount = [&guestScheduler]() {
         return guestScheduler.thread_count();
     };
+    hostServiceState.currentGuestThreadId = [&guestScheduler]() {
+        return guestScheduler.current_id();
+    };
+    hostServiceState.guestThreadName = [&guestScheduler](std::uint64_t threadId) {
+        auto* thread = guestScheduler.find(threadId);
+        return thread == nullptr ? nullptr : &thread->name;
+    };
     for (const auto descriptor : options.inheritedGuestDescriptors) {
         if (descriptor < STDERR_FILENO || ::fcntl(descriptor, F_GETFD) < 0) {
             throw std::runtime_error("Invalid inherited guest descriptor during exec launch");

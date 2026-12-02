@@ -15,6 +15,8 @@ inline constexpr int kMachMakeMemoryEntryService = 251;
 inline constexpr int kMachPortDeallocateService = 252;
 inline constexpr int kGetPageSizeService = 268;
 inline constexpr int kForkService = 270;
+inline constexpr int kPthreadSetnameNpService = 277;
+inline constexpr int kPthreadGetnameNpService = 278;
 
 struct HostServiceRegistration {
   std::string_view symbol;
@@ -125,6 +127,8 @@ inline constexpr HostServiceRegistration kHostServiceRegistry[]{
     {"_pthread_self", 73, true, true},
     {"_pthread_equal", 74, true, true},
     {"_pthread_threadid_np", 196, true, true},
+    {"_pthread_setname_np", kPthreadSetnameNpService, true, true},
+    {"_pthread_getname_np", kPthreadGetnameNpService, true, true},
     {"_pthread_kill", 202, true, true},
     {"_pthread_detach", 174, true, true},
     {"_sched_yield", 75, true, true},

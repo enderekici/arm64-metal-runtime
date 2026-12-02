@@ -3616,6 +3616,81 @@ HostServiceResult dispatch_guest_host_service(
             break;
         case 179:  // sys_icache_invalidate, code is refreshed when mappings become executable
             break;
+        case kPthreadSetnameNpService: {
+            constexpr std::size_t maximumNameLength = 63;
+            const auto address = registers[0];
+            std::string name;
+            std::size_t length = 0;
+            try {
+                for (; address != 0 && length <= maximumNameLength; ++length) {
+                    if (length > std::numeric_limits<std::uint64_t>::max() - address) {
+                        throw std::out_of_range("Guest pthread name address overflows");
+                    }
+                    const auto* byte = memory.buffer(address + length, 1);
+                    if (*byte == 0) break;
+                    name.push_back(static_cast<char>(*byte));
+                }
+            } catch (const std::out_of_range&) {
+                set_errno(EFAULT);
+                registers[0] = failure;
+                break;
+            }
+            if (length > maximumNameLength) {
+                set_errno(ENAMETOOLONG);
+                registers[0] = failure;
+                break;
+            }
+            if (!state.currentGuestThreadId || !state.guestThreadName) {
+                set_errno(ENOTSUP);
+                registers[0] = failure;
+                break;
+            }
+            auto* currentName = state.guestThreadName(state.currentGuestThreadId());
+            if (currentName == nullptr) {
+                set_errno(ESRCH);
+                registers[0] = failure;
+                break;
+            }
+            *currentName = std::move(name);
+            registers[0] = 0;
+            break;
+        }
+        case kPthreadGetnameNpService: {
+            if (!state.guestThreadName) {
+                registers[0] = ENOTSUP;
+                break;
+            }
+            const auto* name = state.guestThreadName(registers[0]);
+            if (name == nullptr) {
+                registers[0] = ESRCH;
+                break;
+            }
+            if (registers[2] > std::numeric_limits<std::size_t>::max()) {
+                registers[0] = EINVAL;
+                break;
+            }
+            const auto capacity = static_cast<std::size_t>(registers[2]);
+            if (capacity == 0) {
+                registers[0] = 0;
+                break;
+            }
+            if (registers[1] == 0) {
+                registers[0] = EFAULT;
+                break;
+            }
+            const auto copied = std::min(name->size(), capacity - 1);
+            std::uint8_t* output = nullptr;
+            try {
+                output = memory.buffer(registers[1], copied + 1, true);
+            } catch (const std::out_of_range&) {
+                registers[0] = EFAULT;
+                break;
+            }
+            if (copied != 0) std::memcpy(output, name->data(), copied);
+            output[copied] = 0;
+            registers[0] = 0;
+            break;
+        }
         case 182:  // pthread_jit_write_protect_np: the runner applies per-thread mapping mode
             if (state.setJitWriteProtection &&
                 !state.setJitWriteProtection(registers[0] != 0)) {
