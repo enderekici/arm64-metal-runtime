@@ -158,6 +158,7 @@ INTERPRETER_VECTOR_EXTREME_MAIN := $(BUILD_DIR)/interpreter-vector-extreme-main
 INTERPRETER_VECTOR_REDUCE_MAIN := $(BUILD_DIR)/interpreter-vector-reduce-main
 INTERPRETER_VECTOR_DOT_MAIN := $(BUILD_DIR)/interpreter-vector-dot-main
 INTERPRETER_VECTOR_DOT_SHORT_MAIN := $(BUILD_DIR)/interpreter-vector-dot-short-main
+INTERPRETER_BFMMLA_MAIN := $(BUILD_DIR)/interpreter-bfmmla-main
 INTERPRETER_VECTOR_MEMORY_MAIN := $(BUILD_DIR)/interpreter-vector-memory-main
 INTERPRETER_VECTOR_MEMORY_UNMAPPED_MAIN := $(BUILD_DIR)/interpreter-vector-memory-unmapped-main
 INTERPRETER_LOGICAL_IMMEDIATE_MAIN := $(BUILD_DIR)/interpreter-logical-immediate-main
@@ -979,6 +980,27 @@ $(INTERPRETER_VECTOR_DOT_MAIN): ../fixtures/interpreter/vector-dot-main.s
 $(INTERPRETER_VECTOR_DOT_SHORT_MAIN): ../fixtures/interpreter/vector-dot-short-main.s
 	@mkdir -p "$(BUILD_DIR)"
 	xcrun clang -arch arm64 -nostdlib -Wl,-e,_main "$<" -lSystem -o "$@"
+
+$(INTERPRETER_BFMMLA_MAIN): ../fixtures/interpreter/bfmmla-main.s
+	@mkdir -p "$(BUILD_DIR)"
+	xcrun clang -arch arm64 -mcpu=native -nostdlib -Wl,-e,_main "$<" -lSystem -o "$@"
+
+.PHONY: verify-interpreter-bfmmla
+verify-interpreter-bfmmla: $(APP) $(INTERPRETER_BFMMLA_MAIN) $(INTERPRETER_METALLIB)
+	@set -eu; run_dir=$$(mktemp -d "$(BUILD_DIR)/bfmmla.XXXXXX"); \
+	set +e; \
+	"$(INTERPRETER_BFMMLA_MAIN)" >"$$run_dir/native.out" 2>"$$run_dir/native.err"; native_rc=$$?; \
+	"$(APP)" launch "$(INTERPRETER_BFMMLA_MAIN)" >"$$run_dir/translated.out" 2>"$$run_dir/translated.err"; translated_rc=$$?; \
+	$(if $(GPU_LOCK),$(GPU_LOCK) )env ARM64_METAL_INTERPRETER=1 ARM64_METAL_INTERPRETER_LIBRARY="$(abspath $(INTERPRETER_METALLIB))" \
+		"$(APP)" launch "$(INTERPRETER_BFMMLA_MAIN)" >"$$run_dir/interpreter.out" 2>"$$run_dir/interpreter.err"; interpreter_rc=$$?; \
+	set -e; \
+	test "$$native_rc" -eq 42 && test "$$translated_rc" -eq "$$native_rc" && \
+	test "$$interpreter_rc" -eq "$$native_rc" && \
+	cmp "$$run_dir/native.out" "$$run_dir/translated.out" && \
+	cmp "$$run_dir/native.out" "$$run_dir/interpreter.out" && \
+	test ! -s "$$run_dir/native.err" && test ! -s "$$run_dir/translated.err" && \
+	test ! -s "$$run_dir/interpreter.err"; \
+	echo "Advanced SIMD BFMMLA native/Metal/AOT passed; exit=$$interpreter_rc receipts=$$run_dir"
 
 verify-interpreter-vector-dot-native: $(INTERPRETER_VECTOR_DOT_MAIN)
 	@set -eu; set +e; "$(INTERPRETER_VECTOR_DOT_MAIN)"; rc=$$?; set -e; \

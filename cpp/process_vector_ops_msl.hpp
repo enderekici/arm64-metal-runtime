@@ -125,6 +125,29 @@ ulong2 vop_bfdot(ulong2 accumulator, ulong2 left, ulong2 right, uint lanes, uint
     return result;
 }
 
+ulong2 vop_bfmmla(ulong2 accumulator, ulong2 left, ulong2 right, uint fpcr) {
+    // Match the standard EBF=0 BFDotAdd path already used by vop_bfdot.
+    uint nan_bits = 0x7fc00000u | ((fpcr & 2u) << 30);
+    ulong2 result = ulong2(0);
+    for (uint row = 0; row < 2u; ++row) {
+        for (uint column = 0; column < 2u; ++column) {
+            const uint lane = 2u * row + column;
+            uint sum = uint(lane_read(accumulator, lane, 32u));
+            for (uint pair = 0; pair < 2u; ++pair) {
+                const uint a = row * 4u + pair * 2u;
+                const uint b = column * 4u + pair * 2u;
+                const uint first = bf16_product(uint(lane_read(left, a, 16u)),
+                                                 uint(lane_read(right, b, 16u)), nan_bits);
+                const uint second = bf16_product(uint(lane_read(left, a + 1u, 16u)),
+                                                  uint(lane_read(right, b + 1u, 16u)), nan_bits);
+                sum = bf16_add(sum, bf16_add(first, second, nan_bits), nan_bits);
+            }
+            lane_add(result, lane, 32u, sum);
+        }
+    }
+    return result;
+}
+
 // 0 ADDP, 1 MAX, 2 MIN
 ulong2 vop_int_pairwise(uint op, ulong2 left, ulong2 right, uint width, uint bits, bool is_signed) {
     ulong2 target = ulong2(0);
