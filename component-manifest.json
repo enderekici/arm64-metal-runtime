@@ -119,6 +119,20 @@
       "evidence_level": "Exact native and Metal stdout, stderr and exit status."
     },
     {
+      "id": "pthread-condattr-private",
+      "domain": "Darwin pthread condition variables",
+      "fixture": "fixtures/handoff/condattr-private.c",
+      "compile": ["xcrun", "clang", "-arch", "arm64", "-std=c11", "-Wall", "-Wextra", "-Werror", "{source}", "-o", "{executable}"],
+      "required_launch_flags": {"ARM64_METAL_SHARED_CACHE": "1", "ARM64_METAL_CACHE_DEMAND": "1", "ARM64_METAL_CACHE_BOOTSTRAP": "0", "ARM64_METAL_CACHE_INITIALIZERS": "0"},
+      "timeout_seconds": 45,
+      "expected_status": 0,
+      "expected_returncode": 0,
+      "expected_stdout_lines": 1,
+      "polarity": "positive",
+      "negative_control": "The preceding launcher rejected non-null attributes; this verifies initialization, signal, and destroy with explicit private attributes.",
+      "evidence_level": "Exact native and Metal stdout, stderr and exit status."
+    },
+    {
       "id": "af-unix-socket-lifecycle",
       "test_target": "component-manifest case; AF_UNIX executable is compiled and run natively and through runtime launch",
       "domain": "AF_UNIX socket lifecycle",
