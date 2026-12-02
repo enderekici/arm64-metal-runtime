@@ -3,7 +3,7 @@
 // and remove-image callback registration.
 //   (no args)            probes; optional argv[1] = hex cache offset to probe
 //   --find-appkit        native helper: print AppKit's cache offset (+0x1000)
-//   --unmodeled          call _dyld_get_image_uuid, a slot the runtime does not model
+//   --image-uuid         call _dyld_get_image_uuid on the main executable
 //   --remove-dlclose LIB register a remove-image callback, dlopen+dlclose LIB
 //   --remove-exit LIB    register, dlopen LIB, exit without dlclose
 #include <mach-o/dyld.h>
@@ -75,9 +75,10 @@ int main(int argc, char** argv) {
     if (argc > 1 && strcmp(argv[1], "--find-appkit") == 0) return find_appkit();
     if (argc > 2 && strcmp(argv[1], "--remove-dlclose") == 0) return remove_mode(argv[2], true);
     if (argc > 2 && strcmp(argv[1], "--remove-exit") == 0) return remove_mode(argv[2], false);
-    if (argc > 1 && strcmp(argv[1], "--unmodeled") == 0) {
+    if (argc > 1 && (strcmp(argv[1], "--image-uuid") == 0 ||
+                     strcmp(argv[1], "--unmodeled") == 0)) {
         uuid_t image;
-        printf("unmodeled-call\n");
+        printf("image-uuid-call\n");
         fflush(stdout);
         printf("image-uuid ret=%d\n", _dyld_get_image_uuid(_dyld_get_image_header(0), image));
         fflush(stdout);

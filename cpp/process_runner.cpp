@@ -42,6 +42,7 @@
 #include <pthread.h>
 #include <runetype.h>
 #include <libproc.h>
+#include <mach-o/loader.h>
 #include <set>
 #include <signal.h>
 #include <sstream>

@@ -3,6 +3,26 @@
   "description": "Opt-in conformance for shared-cache framework and runtime fixtures.",
   "cases": [
     {
+      "id": "dyld-image-uuid",
+      "domain": "dyld image UUID",
+      "fixture": "fixtures/handoff/dyld-image-uuid.c",
+      "compile": ["xcrun", "clang", "-arch", "arm64", "-O1", "-Wall", "-Wextra", "-Werror", "{source}", "-o", "{executable}"],
+      "required_launch_flags": {
+        "ARM64_METAL_SHARED_CACHE": "1",
+        "ARM64_METAL_CACHE_DEMAND": "1",
+        "ARM64_METAL_CACHE_BOOTSTRAP": "1",
+        "ARM64_METAL_CACHE_INITIALIZERS": "1",
+        "ARM64_METAL_INTERPRETER": "1"
+      },
+      "timeout_seconds": 360,
+      "expected_status": 0,
+      "expected_returncode": 0,
+      "expected_stdout_lines": 1,
+      "polarity": "positive",
+      "negative_control": "A missing LC_UUID clears the output. Bad magic leaves the output unchanged.",
+      "evidence_level": "Main and shared-cache UUIDs match their load commands, and native and Metal streams and status match."
+    },
+    {
       "id": "objc-timer",
       "domain": "Shared-cache Objective-C and dispatch timer",
       "fixture": "fixtures/handoff/objc-timer.m",

@@ -290,6 +290,7 @@ inline constexpr HostServiceRegistration kHostServiceRegistry[]{
     {"__guest_dyld_shared_cache_contains_path", 218, true, true},
     {"__guest_dyld_stack_range", 250, true, true},
     {"__guest_dyld_get_shared_cache_uuid", 260, true, true},
+    {"__guest_dyld_get_image_uuid", 276, true, true},
     {"__guest_dyld_register_func_for_remove_image", 261, true, true},
     {"__guest_dyld_image_header_containing_address", 262, true, true},
     {"__guest_dyld_image_path_containing_address", 263, true, true},

@@ -31,6 +31,7 @@ struct DyldApiExtraSlot {
 
 inline constexpr DyldApiExtraSlot kDyldApiExtraSlots[]{
     {"__dyld_get_shared_cache_uuid", "__guest_dyld_get_shared_cache_uuid"},
+    {"__dyld_get_image_uuid", "__guest_dyld_get_image_uuid"},
     {"__dyld_register_func_for_remove_image", "__guest_dyld_register_func_for_remove_image"},
     {"_dyld_image_header_containing_address", "__guest_dyld_image_header_containing_address"},
     {"_dyld_image_path_containing_address", "__guest_dyld_image_path_containing_address"},
