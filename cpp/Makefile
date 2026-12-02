@@ -513,6 +513,25 @@ $(INTERPRETER_STACK_GUARD_NATIVE): ../fixtures/interpreter/pthread-stack-guard-r
 	@mkdir -p "$(BUILD_DIR)"
 	xcrun clang -arch arm64 -Wall -Wextra -Werror $^ -o "$@"
 
+INTERPRETER_CHKSTK_GUARDLESS_NATIVE := $(BUILD_DIR)/interpreter-chkstk-guardless-worker-native
+$(INTERPRETER_CHKSTK_GUARDLESS_NATIVE): ../fixtures/interpreter/chkstk-guardless-worker.c
+	@mkdir -p "$(BUILD_DIR)"
+	xcrun clang -arch arm64 -Wall -Wextra -Werror $^ -o "$@"
+
+.PHONY: verify-interpreter-chkstk-guardless-worker
+verify-interpreter-chkstk-guardless-worker: $(APP) $(INTERPRETER_CHKSTK_GUARDLESS_NATIVE) $(INTERPRETER_METALLIB)
+	@set -eu; \
+		run_dir=$$(mktemp -d "$(BUILD_DIR)/interpreter-chkstk-guardless.XXXXXX"); \
+		set +e; \
+		"$(INTERPRETER_CHKSTK_GUARDLESS_NATIVE)" >"$$run_dir/native.out" 2>"$$run_dir/native.err"; native_rc=$$?; \
+		ARM64_METAL_INTERPRETER=0 "$(APP)" launch "$(abspath $(INTERPRETER_CHKSTK_GUARDLESS_NATIVE))" >"$$run_dir/translated.out" 2>"$$run_dir/translated.err"; translated_rc=$$?; \
+		ARM64_METAL_INTERPRETER=1 ARM64_METAL_INTERPRETER_LIBRARY="$(abspath $(INTERPRETER_METALLIB))" "$(APP)" launch "$(abspath $(INTERPRETER_CHKSTK_GUARDLESS_NATIVE))" >"$$run_dir/interpreter.out" 2>"$$run_dir/interpreter.err"; interpreter_rc=$$?; \
+		set -e; \
+		test "$$native_rc" -eq 0; test "$$translated_rc" -eq 0; test "$$interpreter_rc" -eq 0; \
+		cmp "$$run_dir/native.out" "$$run_dir/translated.out"; cmp "$$run_dir/native.out" "$$run_dir/interpreter.out"; \
+		grep -q 'chkstk-guardless-worker-ok' "$$run_dir/native.out"; \
+		echo "verify-interpreter-chkstk-guardless-worker receipts: $$run_dir"
+
 verify-interpreter-stack-guard-retry: $(APP) $(INTERPRETER_STACK_GUARD_NATIVE) $(INTERPRETER_METALLIB)
 	@set -eu; \
 		run_dir=$$(mktemp -d "$(BUILD_DIR)/interpreter-stack-guard.XXXXXX"); \

@@ -7226,8 +7226,8 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
     };
     hostServiceState.currentThreadStackFloor = [&]() -> std::optional<std::uint64_t> {
         const auto found = threadStackGuards.find(guestScheduler.current_id());
-        if (found == threadStackGuards.end()) return std::nullopt;
-        return found->second.end;
+        if (found != threadStackGuards.end()) return found->second.end;
+        return guestScheduler.current().stack.begin;
     };
     hostServiceState.machVmDeallocate = [&](std::uint64_t address, std::uint64_t size) {
         const auto pageSize = bootstrap.pageSize;
