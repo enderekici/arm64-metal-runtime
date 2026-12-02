@@ -2210,7 +2210,7 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
     std::map<std::uint64_t, GuestMemoryRange> liveThreadStacks;
     liveThreadStacks.emplace(guestMainThreadID,
         GuestMemoryRange{bootstrap.stack.begin, bootstrap.stack.end});
-    std::map<std::uint64_t, GuestMemoryRange> threadStackGuards;
+    std::map<std::uint64_t, GuestMemoryRange> workerStackProtectionRanges;
     std::map<std::uint64_t, GuestMemoryRange> threadStackRanges;
     std::map<std::uint64_t, std::uint32_t> protectedGuestPages;
     initialize_bindings(image, bootstrap);
@@ -2508,6 +2508,14 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
     // above it remains writable by existing policy, including reclaimed
     // allocations; explicit ranges grant live stacks below it access.
     const std::uint64_t mainErrnoSlot = bootstrap.errnoSlot;
+    const auto ownsStackProtection = [&](std::uint64_t begin, std::uint64_t end) {
+        const auto contains = [begin, end](const GuestMemoryRange& range) {
+            return begin >= range.begin && end <= range.end;
+        };
+        return contains(mainStackProtectionRange) ||
+            std::any_of(workerStackProtectionRanges.begin(), workerStackProtectionRanges.end(),
+                        [&contains](const auto& item) { return contains(item.second); });
+    };
     std::vector<std::uint64_t> writableTable;
     SharedBuffer writableBuffer;
     const auto syncWritableTable = [&](std::uint64_t errnoAddress) {
@@ -2527,16 +2535,7 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
         }
         writableTable.push_back(static_cast<std::uint64_t>(protectedGuestPages.size()));
         for (const auto& page : protectedGuestPages) {
-            const auto guard = std::find_if(threadStackGuards.begin(), threadStackGuards.end(),
-                [&page](const auto& item) {
-                    return page.first >= item.second.begin && page.first < item.second.end;
-                });
-            const bool mainStackPage = page.first >= mainStackProtectionRange.begin &&
-                page.first < mainStackProtectionRange.end &&
-                bootstrap.pageSize <= mainStackProtectionRange.end - page.first;
-            const bool workerGuardPage = guard != threadStackGuards.end() &&
-                bootstrap.pageSize <= guard->second.end - page.first;
-            if (!mainStackPage && !workerGuardPage) {
+            if (!ownsStackProtection(page.first, page.first + bootstrap.pageSize)) {
                 throw std::logic_error("Protected guest page has no owning stack range");
             }
             writableTable.push_back(page.first);
@@ -2557,9 +2556,9 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
         std::memcpy(writableBuffer.data(), writableTable.data(), byteLength);
     };
     syncWritableTable(bootstrap.errnoSlot);
-    const auto releaseThreadStackGuard = [&](std::uint64_t threadId) {
-        const auto found = threadStackGuards.find(threadId);
-        if (found == threadStackGuards.end()) return;
+    const auto releaseWorkerStackProtection = [&](std::uint64_t threadId) {
+        const auto found = workerStackProtectionRanges.find(threadId);
+        if (found == workerStackProtectionRanges.end()) return;
         const auto begin = found->second.begin;
         const auto end = found->second.end;
         auto page = protectedGuestPages.lower_bound(begin);
@@ -2567,7 +2566,7 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
             guestMemory.remove_mapping(page->first);
             page = protectedGuestPages.erase(page);
         }
-        threadStackGuards.erase(found);
+        workerStackProtectionRanges.erase(found);
         syncWritableTable(bootstrap.errnoSlot);
     };
     const std::array<std::uint64_t, 4> memoryConfig{
@@ -3679,7 +3678,7 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
             }
         }
         if (completion.reapedThread) {
-            releaseThreadStackGuard(completion.reapedThread->id);
+            releaseWorkerStackProtection(completion.reapedThread->id);
             if (completion.reapedThread->allocation) {
                 hostServiceState.heap->release(*completion.reapedThread->allocation);
             }
@@ -7225,8 +7224,6 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
         return kernSuccess;
     };
     hostServiceState.currentThreadStackFloor = [&]() -> std::optional<std::uint64_t> {
-        const auto found = threadStackGuards.find(guestScheduler.current_id());
-        if (found != threadStackGuards.end()) return found->second.end;
         return guestScheduler.current().stack.begin;
     };
     hostServiceState.machVmDeallocate = [&](std::uint64_t address, std::uint64_t size) {
@@ -7394,18 +7391,11 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
         const auto begin = address & ~(pageSize - 1);
         const auto end = (requestedEnd + pageSize - 1) & ~(pageSize - 1);
         if ((protection & ~7U) != 0) return kernInvalidArgument;
-        const auto stackGuard = std::find_if(threadStackGuards.begin(),
-            threadStackGuards.end(), [begin, end](const auto& item) {
-                return begin >= item.second.begin && end <= item.second.end;
-            });
-        const bool mainStackRange = begin >= mainStackProtectionRange.begin &&
-            end <= mainStackProtectionRange.end;
-        if (stackGuard != threadStackGuards.end() || mainStackRange) {
+        if (ownsStackProtection(begin, end)) {
             if (setMaximum || (protection & ~3U) != 0) return kernProtectionFailure;
             for (auto page = begin; page < end; page += pageSize) {
                 if (protection == 3U) {
-                    protectedGuestPages.erase(page);
-                    guestMemory.remove_mapping(page);
+                    if (protectedGuestPages.erase(page) != 0) guestMemory.remove_mapping(page);
                 } else {
                     const bool wasProtected = protectedGuestPages.find(page) !=
                         protectedGuestPages.end();
@@ -9860,12 +9850,12 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
                     storeThreadWord(tsdOffset + 8U, allocationAddress);
                     storeThreadWord(tsdOffset + guestMachThreadSlotOffset,
                                     guestMachThreadName(threadId));
+                    if (!attributes.stackAddress &&
+                        !workerStackProtectionRanges.emplace(threadId,
+                            GuestMemoryRange{guardBegin, guestStackEnd}).second) {
+                        throw std::logic_error("Duplicate guest pthread stack protection range");
+                    }
                     if (guardSize != 0) {
-                        if (threadStackGuards.find(threadId) != threadStackGuards.end()) {
-                            throw std::logic_error("Duplicate guest pthread stack guard");
-                        }
-                        threadStackGuards.emplace(threadId,
-                            GuestMemoryRange{guardBegin, guardEnd});
                         try {
                             for (auto page = guardBegin; page < guardEnd; page += pageSize) {
                                 if (protectedGuestPages.find(page) != protectedGuestPages.end()) {
@@ -9882,7 +9872,7 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
                                 guestMemory.remove_mapping(protectedPage->first);
                                 protectedPage = protectedGuestPages.erase(protectedPage);
                             }
-                            threadStackGuards.erase(threadId);
+                            workerStackProtectionRanges.erase(threadId);
                             hostServiceState.heap->release(*allocation);
                             throw;
                         }
@@ -9922,7 +9912,7 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
                     }
                     if (joined.reapedThread) {
                         liveThreadStacks.erase(joined.reapedThread->id);
-                        releaseThreadStackGuard(joined.reapedThread->id);
+                        releaseWorkerStackProtection(joined.reapedThread->id);
                         if (joined.reapedThread->allocation) {
                             hostServiceState.heap->release(*joined.reapedThread->allocation);
                         }
@@ -9956,7 +9946,7 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
                 hostRegisters[0] = static_cast<std::uint32_t>(detached.error);
                 if (detached.reapedThread) {
                     liveThreadStacks.erase(detached.reapedThread->id);
-                    releaseThreadStackGuard(detached.reapedThread->id);
+                    releaseWorkerStackProtection(detached.reapedThread->id);
                     if (detached.reapedThread->allocation) {
                         hostServiceState.heap->release(*detached.reapedThread->allocation);
                     }

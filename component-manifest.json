@@ -119,6 +119,20 @@
       "evidence_level": "Exact native and Metal stdout, stderr and exit status."
     },
     {
+      "id": "pthread-stack-protect",
+      "domain": "Darwin pthread stack protection",
+      "fixture": "fixtures/handoff/pthread-stack-protect.c",
+      "compile": ["xcrun", "clang", "-arch", "arm64", "-std=c11", "-Wall", "-Wextra", "-Werror", "{source}", "-o", "{executable}"],
+      "required_launch_flags": {"ARM64_METAL_INTERPRETER": "1"},
+      "timeout_seconds": 90,
+      "expected_status": 0,
+      "expected_returncode": 0,
+      "expected_stdout_lines": 1,
+      "polarity": "positive",
+      "negative_control": "Checks denied pipe reads and writes on three protected pages, then tests a new worker after reaping a worker that leaves its pages protected.",
+      "evidence_level": "Exact native and Metal stdout, stderr and exit status."
+    },
+    {
       "id": "pthread-condattr-private",
       "domain": "Darwin pthread condition variables",
       "fixture": "fixtures/handoff/condattr-private.c",
