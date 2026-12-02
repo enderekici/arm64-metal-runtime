@@ -1232,9 +1232,14 @@ std::string render_source(std::string_view rendered_cases, bool plain_arm64_main
   std::string source(kProcessMetalTemplate);
   remove_swift_multiline_indentation(source);
   const auto decimal = [](std::uint64_t value) { return std::to_string(value); };
+  std::string neonSource(neon_metal_source());
+  if (rendered_cases.find("neon_bfcvtn(") != std::string_view::npos) {
+    neonSource += "\n";
+    neonSource += neon_bfloat_metal_source();
+  }
   const std::array<std::pair<std::string_view, std::string>, 19> values = {{
       {"@RENDERED_CASES@", std::string(rendered_cases)},
-      {"@GUEST_NEON_SOURCE@", std::string(neon_metal_source())},
+      {"@GUEST_NEON_SOURCE@", std::move(neonSource)},
       {"@GUEST_MEMORY_MSL_SOURCE@", std::string(guestMemoryMslSource)},
       {"@GUEST_DATA_ADDRESS_MASK@", decimal(guestDataAddressMask)},
       {"@GUEST_DATA_TOKEN_BUCKETS@", decimal(guestDataTokenBuckets)},

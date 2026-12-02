@@ -501,61 +501,21 @@ ulong2 neon_fcvtl(ulong2 src, uint q, bool double_result, device ulong *state) {
     uint source_width = double_result ? 32u : 16u;
     uint destination_width = double_result ? 64u : 32u;
     ulong2 target = ulong2(0);
-    for (uint lane = 0; lane < count; ++lane) {
+    for (uint lane = 0; lane < count; ++lane)
         lane_add(target, lane, destination_width,
                  fp_convert(lane_read(src, lane + (q != 0 ? count : 0u), source_width),
                             double_result ? 0u : 2u, double_result ? 1u : 0u, state));
-    }
     return target;
 }
-ulong2 neon_fcvtn(ulong2 acc, ulong2 src, uint q, bool double_source, bool bfloat16, device ulong *state) {
+ulong2 neon_fcvtn(ulong2 acc, ulong2 src, uint q, bool double_source, device ulong *state) {
     uint count = double_source ? 2u : 4u;
     uint source_width = double_source ? 64u : 32u;
     uint destination_width = double_source ? 32u : 16u;
     ulong2 target = q != 0 ? ulong2(acc[0], 0ul) : ulong2(0);
-    for (uint lane = 0; lane < count; ++lane) {
-        ulong value = lane_read(src, lane, source_width);
-        ulong converted;
-        if (bfloat16) {
-            ulong sign = value & 0x80000000ul;
-            ulong exponent = value & 0x7f800000ul;
-            ulong fraction = value & 0x007ffffful;
-            ulong fpcr = state[@GUEST_FPCR@];
-            bool alternate = (fpcr & (1ul << 1)) != 0;
-            if (exponent == 0x7f800000ul && fraction != 0) {
-                if (!alternate && (fraction & 0x00400000ul) == 0) state[@GUEST_FPSR@] |= 1ul;
-                converted = (fpcr & (1ul << 25)) != 0
-                    ? (alternate ? 0xffc0ul : 0x7fc0ul)
-                    : ((value >> 16) & 0x807ful) | 0x7f80ul | 0x0040ul;
-            } else if (exponent == 0 && fraction != 0 &&
-                       (alternate || (fpcr & ((1ul << 24) | 1ul)) != 0)) {
-                converted = sign >> 16;
-                if (!alternate && (fpcr & (1ul << 24)) != 0 && (fpcr & 1ul) == 0)
-                    state[@GUEST_FPSR@] |= 128ul;
-            } else {
-                ulong kept = value >> 16;
-                ulong remainder = value & 0xfffful;
-                uint mode = (fpcr & (1ul << 1)) != 0 ? 0u : uint(fpcr >> 22) & 3u;
-                bool up = (mode == 0u &&
-                           (remainder > 0x8000ul || (remainder == 0x8000ul && (kept & 1ul) != 0))) ||
-                          (mode == 1u && sign == 0 && remainder != 0) ||
-                          (mode == 2u && sign != 0 && remainder != 0);
-                converted = (kept + ulong(up)) & 0xfffful;
-                if (!alternate && remainder != 0) {
-                    state[@GUEST_FPSR@] |= 16ul;
-                    if (exponent == 0) state[@GUEST_FPSR@] |= 8ul;
-                }
-                if ((exponent & 0x7f800000ul) != 0x7f800000ul &&
-                    (converted & 0x7f80ul) == 0x7f80ul && !alternate) {
-                    state[@GUEST_FPSR@] |= 20ul;
-                }
-            }
-        } else {
-            converted = fp_convert(value, double_source ? 1u : 0u,
-                                   double_source ? 0u : 2u, state);
-        }
-        lane_add(target, lane + (q != 0 ? count : 0u), destination_width, converted);
-    }
+    for (uint lane = 0; lane < count; ++lane)
+        lane_add(target, lane + (q != 0 ? count : 0u), destination_width,
+                 fp_convert(lane_read(src, lane, source_width), double_source ? 1u : 0u,
+                            double_source ? 0u : 2u, state));
     return target;
 }
 ulong2 neon_lane0(ulong2 value, uint w) { return ulong2(value[0] & lane_mask(w), 0ul); }
@@ -647,6 +607,54 @@ ulong2 neon_fp_three(uint op, uint f, uint q, bool scalar, ulong2 left, ulong2 r
         }
         }
         lane_add(target, lane, w, r);
+    }
+    return target;
+}
+)METAL";
+  return source;
+}
+
+inline std::string_view neon_bfloat_metal_source() noexcept {
+  static constexpr std::string_view source = R"METAL(
+ulong2 neon_bfcvtn(ulong2 acc, ulong2 src, uint q, device ulong *state) {
+    ulong2 target = q != 0 ? ulong2(acc[0], 0ul) : ulong2(0);
+    for (uint lane = 0; lane < 4u; ++lane) {
+        ulong value = lane_read(src, lane, 32u);
+        ulong sign = value & 0x80000000ul;
+        ulong exponent = value & 0x7f800000ul;
+        ulong fraction = value & 0x007ffffful;
+        ulong fpcr = state[@GUEST_FPCR@];
+        bool alternate = (fpcr & (1ul << 1)) != 0;
+        ulong converted;
+        if (exponent == 0x7f800000ul && fraction != 0) {
+            if (!alternate && (fraction & 0x00400000ul) == 0) state[@GUEST_FPSR@] |= 1ul;
+            converted = (fpcr & (1ul << 25)) != 0
+                ? (alternate ? 0xffc0ul : 0x7fc0ul)
+                : ((value >> 16) & 0x807ful) | 0x7f80ul | 0x0040ul;
+        } else if (exponent == 0 && fraction != 0 &&
+                   (alternate || (fpcr & ((1ul << 24) | 1ul)) != 0)) {
+            converted = sign >> 16;
+            if (!alternate && (fpcr & (1ul << 24)) != 0 && (fpcr & 1ul) == 0)
+                state[@GUEST_FPSR@] |= 128ul;
+        } else {
+            ulong kept = value >> 16;
+            ulong remainder = value & 0xfffful;
+            uint mode = alternate ? 0u : uint(fpcr >> 22) & 3u;
+            bool up = (mode == 0u &&
+                       (remainder > 0x8000ul || (remainder == 0x8000ul && (kept & 1ul) != 0))) ||
+                      (mode == 1u && sign == 0 && remainder != 0) ||
+                      (mode == 2u && sign != 0 && remainder != 0);
+            converted = (kept + ulong(up)) & 0xfffful;
+            if (!alternate && remainder != 0) {
+                state[@GUEST_FPSR@] |= 16ul;
+                if (exponent == 0) state[@GUEST_FPSR@] |= 8ul;
+            }
+            if ((exponent & 0x7f800000ul) != 0x7f800000ul &&
+                (converted & 0x7f80ul) == 0x7f80ul && !alternate) {
+                state[@GUEST_FPSR@] |= 20ul;
+            }
+        }
+        lane_add(target, lane + (q != 0 ? 4u : 0u), 16u, converted);
     }
     return target;
 }
@@ -918,10 +926,10 @@ inline std::optional<translate_core::Instruction> lower_neon(std::uint32_t bits,
       return assign(rd, "neon_fcvtl(" + n + ", " + u32(q) + ", " + flag(size & 1) + ", x)", pc);
     }
     if (opcode == 0x16 && !u && size == 2) {
-      return assign(rd, "neon_fcvtn(" + d + ", " + n + ", " + u32(q) + ", false, true, x)", pc);
+      return assign(rd, "neon_bfcvtn(" + d + ", " + n + ", " + u32(q) + ", x)", pc);
     }
     if (opcode == 0x16 && !u && (size & 2) == 0) {
-      return assign(rd, "neon_fcvtn(" + d + ", " + n + ", " + u32(q) + ", " + flag(size & 1) + ", false, x)", pc);
+      return assign(rd, "neon_fcvtn(" + d + ", " + n + ", " + u32(q) + ", " + flag(size & 1) + ", x)", pc);
     }
     switch (opcode) {
     case 0x00: if (size + (u ? 1 : 0) * 0 >= 3 || (u ? size >= 2 : size >= 3)) return std::nullopt; break;
