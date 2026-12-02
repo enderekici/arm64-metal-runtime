@@ -8,6 +8,7 @@ usage() {
 }
 
 [ "$#" -ge 3 ] || usage
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 runtime=$1
 results_root=$2
 shift 2
@@ -34,56 +35,10 @@ printf '%s\n' "$runtime_hash" > "$run_dir/runtime.sha256"
 printf 'runtime=%s\nsha256=%s\nresults=%s\n' "$runtime" "$runtime_hash" "$run_dir" > "$run_dir/run.txt"
 
 run_bounded() {
-    run_label=$1
+    label=$1
     shift
-    marker=$run_dir/$run_label.timed-out
-    rm -f "$marker"
-    (exec "$@") <"${run_input:-/dev/null}" >"$run_dir/$run_label.stdout" 2>"$run_dir/$run_label.stderr" &
-    run_command_pid=$!
-    (
-        watchdog_child_pid=
-        watchdog_cleanup() {
-            if [ -n "$watchdog_child_pid" ]; then
-                kill "$watchdog_child_pid" 2>/dev/null || :
-                wait "$watchdog_child_pid" 2>/dev/null || :
-                watchdog_child_pid=
-            fi
-        }
-        trap 'exit 0' HUP INT TERM
-        trap 'watchdog_cleanup' 0
-        sleep "$timeout_seconds" &
-        watchdog_child_pid=$!
-        wait "$watchdog_child_pid" || :
-        watchdog_child_pid=
-        if kill -0 "$run_command_pid" 2>/dev/null; then
-            run_state=$(ps -p "$run_command_pid" -o stat= 2>/dev/null || :)
-            case "$run_state" in
-                *Z*) ;;
-                '') ;;
-                *)
-                    : > "$marker"
-                    kill -TERM "$run_command_pid" 2>/dev/null || :
-                    sleep 1 &
-                    watchdog_child_pid=$!
-                    wait "$watchdog_child_pid" || :
-                    watchdog_child_pid=
-                    kill -KILL "$run_command_pid" 2>/dev/null || :
-                    ;;
-            esac
-        fi
-    ) &
-    run_watchdog_pid=$!
-    run_command_status=0
-    wait "$run_command_pid" || run_command_status=$?
-    kill "$run_watchdog_pid" 2>/dev/null || :
-    wait "$run_watchdog_pid" 2>/dev/null || :
-    if [ -f "$marker" ]; then
-        printf 'TIMEOUT (%ss)\n' "$timeout_seconds" > "$run_dir/$run_label.status"
-        printf '%s timed out after %ss\n' "$run_label" "$timeout_seconds" >&2
-        return 1
-    fi
-    printf '%s\n' "$run_command_status" > "$run_dir/$run_label.status"
-    return 0
+    python3 "$repo_root/tools/run-verification-command.py" \
+        "$timeout_seconds" "$run_dir/$label" "$@" <"${run_input:-/dev/null}"
 }
 
 app_shared_cache=1

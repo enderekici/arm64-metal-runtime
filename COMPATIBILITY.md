@@ -67,8 +67,12 @@ The archive built from `79ba917f276eb548a4281cca631e0322d8496f18` fixes the
 guardless worker stack lower bound. A worker with a guard still uses its guard
 end. The same two-worker fixture failed at host service 32 on the preceding
 archive and matched native in translated and interpreter modes on this archive.
-The launch, function, main-stack, pthread-name, and 32 component comparisons
-also passed.
+The launch, function, main-stack, pthread-name, 32 component, interpreter,
+demand-cache, I8MM, and 29 unchanged CLI comparisons passed, including the
+compression cases. The CLI rerun used the shared verification command runner
+after the previous shell watchdog stalled following a completed command.
+The Java gate preserved the native workload result and detected an
+intentionally short guest timeout with the new runner.
 
 The archive SHA-256 is
 `418e667adcbd0e4cd87f72bdb1a106c3ad79de410b6a1ec0ce7c27aee94da939`.

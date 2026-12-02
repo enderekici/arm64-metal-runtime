@@ -38,51 +38,10 @@ xcrun clang -Wall -Wextra -Werror -I "$jdk_home/include" \
     "$repo_root/fixtures/handoff/java/jni-vm-smoke.c" -o "$probe_dir/jni-vm-smoke"
 
 run_bounded() {
-    run_label=$1
+    label=$1
     shift
-    timeout_marker=$run_dir/$run_label.timed-out
-    "$@" >"$run_dir/$run_label.stdout" 2>"$run_dir/$run_label.stderr" &
-    command_pid=$!
-    (
-        watchdog_child_pid=
-        watchdog_cleanup() {
-            if [ -n "$watchdog_child_pid" ]; then
-                kill "$watchdog_child_pid" 2>/dev/null || :
-                wait "$watchdog_child_pid" 2>/dev/null || :
-            fi
-        }
-        trap 'exit 0' HUP INT TERM
-        trap watchdog_cleanup 0
-        sleep "$timeout_seconds" &
-        watchdog_child_pid=$!
-        wait "$watchdog_child_pid" || :
-        watchdog_child_pid=
-        if kill -0 "$command_pid" 2>/dev/null; then
-            process_state=$(ps -p "$command_pid" -o stat= 2>/dev/null || :)
-            case "$process_state" in
-                *Z*|'') ;;
-                *)
-                    : > "$timeout_marker"
-                    kill -TERM "$command_pid" 2>/dev/null || :
-                    sleep 1 &
-                    watchdog_child_pid=$!
-                    wait "$watchdog_child_pid" || :
-                    watchdog_child_pid=
-                    kill -KILL "$command_pid" 2>/dev/null || :
-                    ;;
-            esac
-        fi
-    ) &
-    watchdog_pid=$!
-    command_status=0
-    wait "$command_pid" || command_status=$?
-    kill "$watchdog_pid" 2>/dev/null || :
-    wait "$watchdog_pid" 2>/dev/null || :
-    if [ -f "$timeout_marker" ]; then
-        printf 'TIMEOUT (%ss)\n' "$timeout_seconds" > "$run_dir/$run_label.status"
-        return 1
-    fi
-    printf '%s\n' "$command_status" > "$run_dir/$run_label.status"
+    python3 "$repo_root/tools/run-verification-command.py" \
+        "$timeout_seconds" "$run_dir/$label" "$@"
 }
 
 run_target() {
