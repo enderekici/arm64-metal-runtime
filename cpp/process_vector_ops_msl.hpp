@@ -111,16 +111,20 @@ uint bf16_add(uint left, uint right, uint nan_bits) {
     return sign | (uint(exponent) << 23) | (uint(significand) & 0x7fffffu);
 }
 
+uint bf16_dot_accumulate(uint accumulator, uint a, uint b, uint nan_bits) {
+    uint first = bf16_product(a & 65535u, b & 65535u, nan_bits);
+    uint second = bf16_product(a >> 16, b >> 16, nan_bits);
+    return bf16_add(accumulator, bf16_add(first, second, nan_bits), nan_bits);
+}
+
 ulong2 vop_bfdot(ulong2 accumulator, ulong2 left, ulong2 right, uint lanes, uint pair, uint fpcr) {
     uint nan_bits = 0x7fc00000u | ((fpcr & 2u) << 30);
     ulong2 result = ulong2(0);
     for (uint lane = 0; lane < lanes; ++lane) {
         uint a = uint(lane_read(left, lane, 32));
         uint b = uint(lane_read(right, pair == 4u ? lane : pair, 32));
-        uint first = bf16_product(a & 65535u, b & 65535u, nan_bits);
-        uint second = bf16_product(a >> 16, b >> 16, nan_bits);
-        uint dot = bf16_add(first, second, nan_bits);
-        lane_add(result, lane, 32, bf16_add(uint(lane_read(accumulator, lane, 32)), dot, nan_bits));
+        uint sum = uint(lane_read(accumulator, lane, 32));
+        lane_add(result, lane, 32, bf16_dot_accumulate(sum, a, b, nan_bits));
     }
     return result;
 }
@@ -134,13 +138,9 @@ ulong2 vop_bfmmla(ulong2 accumulator, ulong2 left, ulong2 right, uint fpcr) {
             const uint lane = 2u * row + column;
             uint sum = uint(lane_read(accumulator, lane, 32u));
             for (uint pair = 0; pair < 2u; ++pair) {
-                const uint a = row * 4u + pair * 2u;
-                const uint b = column * 4u + pair * 2u;
-                const uint first = bf16_product(uint(lane_read(left, a, 16u)),
-                                                 uint(lane_read(right, b, 16u)), nan_bits);
-                const uint second = bf16_product(uint(lane_read(left, a + 1u, 16u)),
-                                                  uint(lane_read(right, b + 1u, 16u)), nan_bits);
-                sum = bf16_add(sum, bf16_add(first, second, nan_bits), nan_bits);
+                const uint a = uint(lane_read(left, row * 2u + pair, 32u));
+                const uint b = uint(lane_read(right, column * 2u + pair, 32u));
+                sum = bf16_dot_accumulate(sum, a, b, nan_bits);
             }
             lane_add(result, lane, 32u, sum);
         }
