@@ -1,6 +1,6 @@
 CXX ?= clang++
 CPPFLAGS ?= -I.
-CXXFLAGS ?= -std=c++17 -Wall -Wextra -Werror -pedantic
+CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Werror -pedantic
 BUILD_DIR ?= ../.build/cpp
 GPU_LOCK ?=
 .DEFAULT_GOAL := all
