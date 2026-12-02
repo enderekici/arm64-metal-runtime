@@ -57,6 +57,14 @@
 #define ARM64METAL_STRINGIFY_INNER(value) #value
 #define ARM64METAL_STRINGIFY(value) ARM64METAL_STRINGIFY_INNER(value)
 
+// Swap within each 16-bit or 32-bit group without reordering the groups.
+#define ARM64METAL_REV16(value) \
+  ((((value) & 0x00ff00ff00ff00fful) << 8u) | \
+   (((value) >> 8u) & 0x00ff00ff00ff00fful))
+#define ARM64METAL_SWAP_HALFWORDS(value) \
+  ((((value) & 0x0000ffff0000fffful) << 16u) | \
+   (((value) >> 16u) & 0x0000ffff0000fffful))
+
 // Guest NZCV is stored internally as C,V,N,Z (bits 3..0).
 #define ARM64METAL_SYSTEM_FLAGS \
 inline uint system_flags_apply(uint operation, uint prior) { \
@@ -477,6 +485,8 @@ inline ulong integer_bit_operation_apply(uint variant, ulong source,
         if (value == 0ul) return width;
         return width == 32u ? metal::clz(uint(value)) : metal::clz(value);
     }
+    if (variant == 4u) return ARM64METAL_REV16(value);
+    if (variant == 5u) return ARM64METAL_SWAP_HALFWORDS(ARM64METAL_REV16(value));
     const ulong signBit = 1ul << (width - 1u);
     const ulong normalized = (value & signBit) != 0ul
         ? value ^ valueMask : value;
@@ -837,6 +847,8 @@ inline std::uint64_t integer_bit_operation_apply(
     return width == 32U ? __builtin_clz(static_cast<std::uint32_t>(value))
                         : __builtin_clzll(value);
   }
+  if (variant == 4U) return ARM64METAL_REV16(value);
+  if (variant == 5U) return ARM64METAL_SWAP_HALFWORDS(ARM64METAL_REV16(value));
   const auto signBit = std::uint64_t{1} << (width - 1U);
   const auto normalized = (value & signBit) != 0U ? value ^ valueMask : value;
   if (normalized == 0U) return width - 1U;
@@ -1194,6 +1206,9 @@ inline constexpr char typed_integer_msl_source[] =
     "((value >> (byte * 8u)) & 0xfful); return result & valueMask; } "
     "if (variant == 2u) return value == 0ul ? width : "
     "(width == 32u ? metal::clz(uint(value)) : metal::clz(value)); "
+    "if (variant == 4u) return " ARM64METAL_STRINGIFY(ARM64METAL_REV16(value)) "; "
+    "if (variant == 5u) return "
+    ARM64METAL_STRINGIFY(ARM64METAL_SWAP_HALFWORDS(ARM64METAL_REV16(value))) "; "
     "ulong signBit = 1ul << (width - 1u); ulong normalized = "
     "(value & signBit) != 0ul ? value ^ valueMask : value; "
     "if (normalized == 0ul) return width - 1u; "

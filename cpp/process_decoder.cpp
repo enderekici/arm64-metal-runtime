@@ -663,36 +663,6 @@ Instruction decode_process(uint32_t bits, int64_t pc,
                ? emit()
                : emit((std::string(str(reg(rd))) + " = " + str(result) + ";"));
   }
-  if ((bits & 0xfffffc00) == 0x5ac00800) {
-    return emit(rd == 31
-                    ? (std::string(""))
-                    : (std::string("\n            { uint value = uint(") +
-                       str(reg(rn)) +
-                       ");\n            value = ((value & 0x00ff00ffu) << 8) | "
-                       "((value >> 8) & 0x00ff00ffu);\n            " +
-                       str(reg(rd)) +
-                       " = (value << 16) | (value >> 16); }\n            "));
-  }
-  if ((bits & 0xfffffc00) == 0xdac00c00) {
-    return emit(rd == 31
-                    ? (std::string(""))
-                    : (std::string("\n            { ulong value = ") +
-                       str(reg(rn)) +
-                       ";\n            value = ((value & 0x00ff00ff00ff00fful) "
-                       "<< 8) | ((value >> 8) & 0x00ff00ff00ff00fful);\n       "
-                       "     value = ((value & 0x0000ffff0000fffful) << 16) | "
-                       "((value >> 16) & 0x0000ffff0000fffful);\n            " +
-                       str(reg(rd)) +
-                       " = (value << 32) | (value >> 32); }\n            "));
-  }
-  if ((bits & 0x7ffffc00) == 0x5ac00400) {
-    const bool wide = field(31, 1) != 0;
-    const std::string type = wide ? "ulong" : "uint";
-    const std::string low = wide ? "0x00ff00ff00ff00fful" : "0x00ff00ffu";
-    return emit(rd == 31 ? std::string("") :
-                "{ " + type + " value = " + type + "(" + reg(rn) + "); " + str(reg(rd)) +
-                " = ((value & " + low + ") << 8) | ((value >> 8) & " + low + "); }");
-  }
   if ((bits & 0xffe00c00) == 0xf8a00800 || (bits & 0xffe00c00) == 0xf8800000 ||
       (bits & 0xffc00000) == 0xf9800000 || (bits & 0xff000000) == 0xd8000000) {
     return emit();

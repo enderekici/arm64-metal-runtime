@@ -43,6 +43,12 @@ static std::uint64_t native_integer_bit_operation(std::uint32_t variant,
     asm volatile("clz %0, %1" : "=r"(result) : "r"(source));
   } else if (variant == 2U) {
     asm volatile("clz %w0, %w1" : "=r"(result) : "r"(source));
+  } else if (variant == 4U && width == 64U) {
+    asm volatile("rev16 %0, %1" : "=r"(result) : "r"(source));
+  } else if (variant == 4U) {
+    asm volatile("rev16 %w0, %w1" : "=r"(result) : "r"(source));
+  } else if (variant == 5U) {
+    asm volatile("rev32 %0, %1" : "=r"(result) : "r"(source));
   } else if (width == 64U) {
     asm volatile("cls %0, %1" : "=r"(result) : "r"(source));
   } else {
@@ -1935,7 +1941,7 @@ int main() {
     const std::array<std::uint64_t, 6> values{
         0U, 1U, 0x80000000ULL, 0x123456789abcdef0ULL,
         0xffffffffffffffffULL, 0x55555555aaaaaaaaULL};
-    for (std::uint32_t variant = 0; variant < 4U; ++variant) {
+    for (std::uint32_t variant = 0; variant < (width == 32U ? 5U : 6U); ++variant) {
       for (const auto value : values) {
         const auto native = native_integer_bit_operation(variant, width, value);
         const auto shared = arm64metal::integer_bit_operation_apply(
@@ -1971,6 +1977,13 @@ int main() {
          decode_operation(0xdac00c00U)->width == 64U);
   assert(decode_operation(0x5ac01000U)->immediate == 2U);
   assert(decode_operation(0xdac01400U)->immediate == 3U);
+  assert((serialize_operation(*decode_operation(0x5ac00400U)) ==
+          arm64metal::translate_core::OperationPacket{34, 0, 0, 4, 0, 32}));
+  assert((serialize_operation(*decode_operation(0xdac00400U)) ==
+          arm64metal::translate_core::OperationPacket{34, 0, 0, 4, 0, 64}));
+  assert((serialize_operation(*decode_operation(0xdac00800U)) ==
+          arm64metal::translate_core::OperationPacket{34, 0, 0, 5, 0, 64}));
+  assert(!decode_operation(0x5ac00c00U).has_value());
   assert(!decode_operation(0xdac01800U).has_value());
   for (const auto width : {32U, 64U}) {
     const std::array<std::uint64_t, 8> values{

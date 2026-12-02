@@ -152,9 +152,10 @@ enum class AuthenticatedReturnStep : std::uint32_t {
 // width=32 or 64 for the FP format. Kinds are integer conversion, FMOV
 // immediate, and FRINTP. Scalar FP registers use their low 64-bit lane; the
 // upper lane is cleared. Integer source register 31 is ZR.
-// RBIT/REV/CLZ/CLS use destination=Rd, source=Rn, immediate=(variant
-// 0=RBIT, 1=REV, 2=CLZ, 3=CLS), shift=0, and width=32 or 64. Register 31
-// reads as zero and discards writes.
+// IntegerBitOperation uses destination=Rd, source=Rn, immediate=(variant
+// 0=RBIT, 1=REV, 2=CLZ, 3=CLS, 4=REV16, 5=REV32), and shift=0.
+// Width is 32 or 64, except REV32 requires 64. Register 31 reads as zero
+// and discards writes.
 // UDIV/SDIV use destination=Rd, source=Rn, immediate=Rm, shift=0 for UDIV
 // or 1 for SDIV, and width=32 or 64. Register 31 reads as zero and discards
 // writes.

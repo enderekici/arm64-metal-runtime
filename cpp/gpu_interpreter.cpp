@@ -340,8 +340,9 @@ Result Interpreter::dispatch(const Backend& backend,
         } else if (opcode == translate_core::Opcode::IntegerBitOperation) {
             const bool blockEnd = (packet.flags & packetBlockEnd) != 0;
             if (operation[1] > 31 || operation[2] > 31 ||
-                operation[3] > 3 || operation[4] != 0 ||
+                operation[3] > 5 || operation[4] != 0 ||
                 (operation[5] != 32 && operation[5] != 64) ||
+                (operation[3] == 5 && operation[5] != 64) ||
                 packet.successorCount != (blockEnd ? 1U : 0U) ||
                 (blockEnd && packet.successor0 != packet.pc + 4)) {
                 throw std::invalid_argument(

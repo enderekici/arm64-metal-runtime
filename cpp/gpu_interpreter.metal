@@ -513,8 +513,9 @@ kernel void run_interpreter(device ulong *state [[buffer(0)]],
                 const uint shift = instruction.operation[4];
                 const uint width = instruction.operation[5];
                 const bool blockEnd = (instruction.flags & 2u) != 0u;
-                if (rd > 31u || rn > 31u || variant > 3u || shift != 0u ||
+                if (rd > 31u || rn > 31u || variant > 5u || shift != 0u ||
                     (width != 32u && width != 64u) ||
+                    (variant == 5u && width != 64u) ||
                     instruction.successorCount != (blockEnd ? 1u : 0u) ||
                     (blockEnd && instruction.successor0 != instruction.pc + 4ul)) {
                     state[33] = pc;

@@ -415,10 +415,14 @@ std::optional<Operation> decode_operation(std::uint32_t bits) {
                      field(bits, 5, 5), 0U, 0U, width};
   }
   const auto reverseEncoding = bits & 0xfffffc00U;
-  if (reverseEncoding == 0x5ac00800U || reverseEncoding == 0xdac00c00U) {
-    const auto width = reverseEncoding == 0xdac00c00U ? 64U : 32U;
+  if (reverseEncoding == 0x5ac00800U || reverseEncoding == 0xdac00c00U ||
+      reverseEncoding == 0x5ac00400U || reverseEncoding == 0xdac00400U ||
+      reverseEncoding == 0xdac00800U) {
+    const auto width = field(bits, 31, 1) == 1U ? 64U : 32U;
+    const auto variant = field(bits, 10, 2) == 1U ? 4U :
+                         reverseEncoding == 0xdac00800U ? 5U : 1U;
     return Operation{Opcode::IntegerBitOperation, field(bits, 0, 5),
-                     field(bits, 5, 5), 1U, 0U, width};
+                     field(bits, 5, 5), variant, 0U, width};
   }
   if ((bits & 0x7ffff800U) == 0x5ac01000U) {
     const auto width = field(bits, 31, 1) == 1U ? 64U : 32U;
@@ -893,8 +897,9 @@ Instruction make_operation_instruction(Operation operation,
     }
   } else if (operation.opcode == Opcode::IntegerBitOperation) {
     if (operation.destination > 31 || operation.source > 31 ||
-        operation.immediate > 3U || operation.shift != 0 ||
-        (operation.width != 32 && operation.width != 64)) {
+        operation.immediate > 5U || operation.shift != 0 ||
+        (operation.width != 32 && operation.width != 64) ||
+        (operation.immediate == 5U && operation.width != 64)) {
       throw std::invalid_argument("Typed integer bit-operation operands are invalid");
     }
     if (operation.destination != 31) {

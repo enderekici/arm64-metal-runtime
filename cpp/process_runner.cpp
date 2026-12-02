@@ -838,8 +838,9 @@ ProcessKernelPlan plan_process_kernel(
             const bool validIntegerBitOperation =
                 !integerBitOperationOpcode ||
                 (operation.destination <= 31 && operation.source <= 31 &&
-                 operation.immediate <= 3U && operation.shift == 0 &&
-                 (operation.width == 32 || operation.width == 64));
+                 operation.immediate <= 5U && operation.shift == 0 &&
+                 (operation.width == 32 || operation.width == 64) &&
+                 (operation.immediate != 5U || operation.width == 64));
             const bool validIntegerDivide =
                 !integerDivideOpcode ||
                 (operation.destination <= 31 && operation.source <= 31 &&

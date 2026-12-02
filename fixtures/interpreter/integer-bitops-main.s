@@ -33,6 +33,30 @@ _guest_integer_bitops_main:
     cmp x2, x3
     b.ne .Lfail
 
+    rev32 x2, x1
+    movz x3, #0xab89
+    movk x3, #0xefcd, lsl #16
+    movk x3, #0x2301, lsl #32
+    movk x3, #0x6745, lsl #48
+    cmp x2, x3
+    b.ne .Lfail
+    rev32 xzr, x1
+    rev32 x2, xzr
+    cbnz x2, .Lfail
+
+    rev16 x2, x1
+    movz x3, #0xefcd
+    movk x3, #0xab89, lsl #16
+    movk x3, #0x6745, lsl #32
+    movk x3, #0x2301, lsl #48
+    cmp x2, x3
+    b.ne .Lfail
+    rev16 w2, w1
+    movz w3, #0xefcd
+    movk w3, #0xab89, lsl #16
+    cmp x2, x3
+    b.ne .Lfail
+
     clz x4, xzr
     cmp x4, #64
     b.ne .Lfail
