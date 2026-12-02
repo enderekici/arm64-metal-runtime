@@ -17,6 +17,34 @@
       "evidence_level": "Exact native and strict Metal stdout, stderr and exit status."
     },
     {
+      "id": "pac-link-register-hints",
+      "domain": "ARM64e pointer authentication",
+      "fixture": "fixtures/interpreter/pauth-link-register-main.s",
+      "compile": ["xcrun", "clang", "-arch", "arm64e", "-march=armv8.3-a", "-nostdlib", "-Wl,-e,_main", "{source}", "-lSystem", "-o", "{executable}"],
+      "required_launch_flags": {"ARM64_METAL_INTERPRETER": "1"},
+      "timeout_seconds": 30,
+      "expected_status": 42,
+      "expected_returncode": 42,
+      "expected_stdout_lines": 0,
+      "polarity": "positive",
+      "negative_control": "The fixture requires a nonzero signing effect, compares the hint results to their register-form equivalents, and checks that authentication and stripping restore the original address.",
+      "evidence_level": "Exact native and Metal stdout, stderr and exit status."
+    },
+    {
+      "id": "pac-link-register-hints-arm64",
+      "domain": "ARM64 pointer authentication",
+      "fixture": "fixtures/interpreter/pauth-link-register-main.s",
+      "compile": ["xcrun", "clang", "-arch", "arm64", "-march=armv8.3-a", "-nostdlib", "-Wl,-e,_main", "{source}", "-lSystem", "-o", "{executable}"],
+      "required_launch_flags": {"ARM64_METAL_INTERPRETER": "1"},
+      "timeout_seconds": 30,
+      "expected_status": 42,
+      "expected_returncode": 42,
+      "expected_stdout_lines": 0,
+      "polarity": "positive",
+      "negative_control": "The fixture checks that signing and authentication hints preserve the raw link register in a plain ARM64 process.",
+      "evidence_level": "Exact native and Metal stdout, stderr and exit status."
+    },
+    {
       "id": "raw-kevent-qos-two-events",
       "test_target": "component-manifest case; freestanding executable is compiled and run natively and through runtime launch",
       "domain": "Darwin event queue",

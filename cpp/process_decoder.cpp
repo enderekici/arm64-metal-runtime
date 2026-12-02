@@ -601,27 +601,34 @@ Instruction decode_process(uint32_t bits, int64_t pc,
                             str(reg(rn)) + ", " + str(reg(field(16, 5), true)) +
                             ");"));
   }
-  if ((bits & 0xfffffbe0) == 0xdac143e0) {
-    return rd == 31 ? emit()
-                    : emit((std::string("x[") + str(rd) +
-                            "] = strip_guest_pointer(x, x[" + str(rd) + "]);"));
+  const bool stripLinkRegister = bits == 0xd50320ff;  // XPACLRI
+  if (stripLinkRegister || (bits & 0xfffffbe0) == 0xdac143e0) {
+    const auto destination = stripLinkRegister ? 30 : rd;
+    return destination == 31 ? emit()
+        : emit("x[" + str(destination) + "] = strip_guest_pointer(x, x[" +
+               str(destination) + "]);");
   }
-  auto authIP = (bits & 0xffffff3f) == 0xd503211f;
-  auto authZeroModifier = (bits & 0xffffe3e0) == 0xdac123e0;
-  if (authIP ||
+  const bool authIP = (bits & 0xffffff3f) == 0xd503211f;
+  // The key-B SP hints use the authenticated-return shadow stack above.
+  const bool authLinkRegister = contains(
+      {0xd503231f, 0xd503233f, 0xd503235f, 0xd503239f, 0xd50323bf, 0xd50323df}, bits);
+  const bool authZeroModifier = (bits & 0xffffe3e0) == 0xdac123e0;
+  if (authIP || authLinkRegister ||
       ((authZeroModifier || (bits & 0xffffe000) == 0xdac10000) && rd != 31)) {
-    auto destination = authIP ? 17 : rd;
-    auto authenticate = authIP ? field(7, 1) == 1 : field(12, 1) == 1;
-    auto operation = authenticate ? (std::string("authenticate_guest_pointer"))
-                                  : (std::string("sign_guest_pointer"));
-    auto key = authIP ? field(6, 1) : field(10, 2);
-    auto failure = authenticate ? (key >= 2 ? 9 : 12) : guestTokenTableFullStatus;
-    auto result = authenticate ? (std::string("~0ul")) : (std::string("0ul"));
-    auto modifier =
-        authIP ? (std::string("x[16]"))
-               : (authZeroModifier ? (std::string("0ul")) : reg(rn, true));
+    const auto destination = authIP ? 17 : authLinkRegister ? 30 : rd;
+    const auto authenticate = field(authIP || authLinkRegister ? 7 : 12, 1) == 1;
+    const std::string operation = authenticate ? "authenticate_guest_pointer"
+                                               : "sign_guest_pointer";
+    const auto key = authIP || authLinkRegister ? field(6, 1) : field(10, 2);
+    const auto failure = authenticate ? (key >= 2 ? 9 : 12) : guestTokenTableFullStatus;
+    const std::string result = authenticate ? "~0ul" : "0ul";
+    const auto modifier = authIP ? "x[16]"
+        : authLinkRegister ? (field(5, 1) == 1 ? "x[31]" : "0ul")
+        : authZeroModifier ? "0ul" : reg(rn, true);
+    // Darwin disables the link-register signing hints in a plain ARM64 process.
+    const std::string scope = authLinkRegister ? "if (!@GUEST_PLAIN_ARM64_MAIN@) {" : "{";
     return emit(
-        (std::string("{ ulong result = ") + str(operation) + "(x, x[" +
+        (scope + " ulong result = " + str(operation) + "(x, x[" +
          str(destination) + "], " + str(modifier) + ", " + str(key) + "ul);"),
         (std::string("if (result == ") + str(result) + ") { x[" +
          str(guestFaultAddress) + "] = x[" + str(destination) + "]; x[" +
