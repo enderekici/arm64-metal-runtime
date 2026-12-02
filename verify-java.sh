@@ -44,7 +44,19 @@ run_bounded() {
     "$@" >"$run_dir/$run_label.stdout" 2>"$run_dir/$run_label.stderr" &
     command_pid=$!
     (
-        sleep "$timeout_seconds"
+        watchdog_child_pid=
+        watchdog_cleanup() {
+            if [ -n "$watchdog_child_pid" ]; then
+                kill "$watchdog_child_pid" 2>/dev/null || :
+                wait "$watchdog_child_pid" 2>/dev/null || :
+            fi
+        }
+        trap 'exit 0' HUP INT TERM
+        trap watchdog_cleanup 0
+        sleep "$timeout_seconds" &
+        watchdog_child_pid=$!
+        wait "$watchdog_child_pid" || :
+        watchdog_child_pid=
         if kill -0 "$command_pid" 2>/dev/null; then
             process_state=$(ps -p "$command_pid" -o stat= 2>/dev/null || :)
             case "$process_state" in
@@ -52,7 +64,10 @@ run_bounded() {
                 *)
                     : > "$timeout_marker"
                     kill -TERM "$command_pid" 2>/dev/null || :
-                    sleep 1
+                    sleep 1 &
+                    watchdog_child_pid=$!
+                    wait "$watchdog_child_pid" || :
+                    watchdog_child_pid=
                     kill -KILL "$command_pid" 2>/dev/null || :
                     ;;
             esac
