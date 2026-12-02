@@ -158,6 +158,7 @@ INTERPRETER_VECTOR_EXTREME_MAIN := $(BUILD_DIR)/interpreter-vector-extreme-main
 INTERPRETER_VECTOR_REDUCE_MAIN := $(BUILD_DIR)/interpreter-vector-reduce-main
 INTERPRETER_VECTOR_DOT_MAIN := $(BUILD_DIR)/interpreter-vector-dot-main
 INTERPRETER_VECTOR_DOT_SHORT_MAIN := $(BUILD_DIR)/interpreter-vector-dot-short-main
+INTERPRETER_I8MM_DOT_MAIN := $(BUILD_DIR)/interpreter-i8mm-dot-main
 INTERPRETER_BFMMLA_MAIN := $(BUILD_DIR)/interpreter-bfmmla-main
 INTERPRETER_VECTOR_MEMORY_MAIN := $(BUILD_DIR)/interpreter-vector-memory-main
 INTERPRETER_VECTOR_MEMORY_UNMAPPED_MAIN := $(BUILD_DIR)/interpreter-vector-memory-unmapped-main
@@ -980,6 +981,27 @@ $(INTERPRETER_VECTOR_DOT_MAIN): ../fixtures/interpreter/vector-dot-main.s
 $(INTERPRETER_VECTOR_DOT_SHORT_MAIN): ../fixtures/interpreter/vector-dot-short-main.s
 	@mkdir -p "$(BUILD_DIR)"
 	xcrun clang -arch arm64 -nostdlib -Wl,-e,_main "$<" -lSystem -o "$@"
+
+$(INTERPRETER_I8MM_DOT_MAIN): ../fixtures/interpreter/i8mm-dot-main.s
+	@mkdir -p "$(BUILD_DIR)"
+	xcrun clang -arch arm64 -march=armv8.6-a+i8mm -nostdlib -Wl,-e,_main "$<" -lSystem -o "$@"
+
+.PHONY: verify-interpreter-i8mm-dot
+verify-interpreter-i8mm-dot: $(APP) $(INTERPRETER_I8MM_DOT_MAIN) $(INTERPRETER_METALLIB)
+	@set -eu; run_dir=$$(mktemp -d "$(BUILD_DIR)/i8mm-dot.XXXXXX"); \
+	set +e; \
+	"$(INTERPRETER_I8MM_DOT_MAIN)" >"$$run_dir/native.out" 2>"$$run_dir/native.err"; native_rc=$$?; \
+	$(if $(GPU_LOCK),$(GPU_LOCK) )"$(APP)" launch "$(INTERPRETER_I8MM_DOT_MAIN)" >"$$run_dir/translated.out" 2>"$$run_dir/translated.err"; translated_rc=$$?; \
+	$(if $(GPU_LOCK),$(GPU_LOCK) )env ARM64_METAL_INTERPRETER=1 ARM64_METAL_INTERPRETER_LIBRARY="$(abspath $(INTERPRETER_METALLIB))" ARM64_METAL_TRACE=1 ARM64_METAL_TRACE_INTERPRETER_PACKETS=1 \
+		"$(APP)" launch "$(INTERPRETER_I8MM_DOT_MAIN)" >"$$run_dir/interpreter.out" 2>"$$run_dir/interpreter.err"; interpreter_rc=$$?; \
+	set -e; \
+	test "$$native_rc" -eq 42 && test "$$translated_rc" -eq "$$native_rc" && \
+		test "$$interpreter_rc" -eq "$$native_rc" && \
+		cmp "$$run_dir/native.out" "$$run_dir/translated.out" && \
+		cmp "$$run_dir/native.out" "$$run_dir/interpreter.out" && \
+		test ! -s "$$run_dir/native.err" && test ! -s "$$run_dir/translated.err" && \
+		grep -q 'event=compile-start' "$$run_dir/interpreter.err" || exit 1; \
+		echo "Advanced SIMD I8MM dot products native/Metal/interpreter-fallback passed; exit=$$interpreter_rc receipts=$$run_dir"
 
 $(INTERPRETER_BFMMLA_MAIN): ../fixtures/interpreter/bfmmla-main.s
 	@mkdir -p "$(BUILD_DIR)"

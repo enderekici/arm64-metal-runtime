@@ -431,7 +431,8 @@ inline std::optional<translate_core::Instruction> widening(std::uint32_t bits, s
 }
 
 inline std::optional<translate_core::Instruction> integer(std::uint32_t bits, std::int64_t pc) {
-  if (field(bits, 24, 5) != 0x0e) return std::nullopt;
+  const auto integerGroup = field(bits, 24, 5);
+  if (integerGroup != 0x0e && integerGroup != 0x0f) return std::nullopt;
   const auto rd = field(bits, 0, 5);
   const auto rn = field(bits, 5, 5);
   const auto rm = field(bits, 16, 5);
@@ -444,7 +445,27 @@ inline std::optional<translate_core::Instruction> integer(std::uint32_t bits, st
   const auto m = vreg(rm);
   const auto width_text = num(width);
   const auto is_signed = boolean(!u);
+  if (integerGroup == 0x0f) {
+    const auto indexedDot = bits & 0xbfc0f400U;
+    if (indexedDot != 0x0f80f000U && indexedDot != 0x0f00f000U) {
+      return std::nullopt;
+    }
+    const auto total = q ? 128U : 64U;
+    const auto index = (field(bits, 11, 1) << 1U) | field(bits, 21, 1);
+    const auto rightRegister = (field(bits, 20, 1) << 4U) | field(bits, 16, 4);
+    const bool signedLeft = indexedDot == 0x0f00f000U;
+    const bool signedRight = !signedLeft;
+    return make({assign(rd, "vop_i8mm_dot(" + vreg(rd) + ", " + n + ", " +
+                        vreg(rightRegister) + ", " + num(total) + "u, " +
+                        boolean(signedLeft) + ", " + boolean(signedRight) +
+                        ", true, " + num(index) + "u)")}, pc);
+  }
   const auto matrix = bits & 0xffe0fc00U;
+  if ((bits & 0xbfe0fc00U) == 0x0e809c00U) {
+    const auto total = field(bits, 30, 1) == 1U ? 128U : 64U;
+    return make({assign(rd, "vop_i8mm_dot(" + vreg(rd) + ", " + n + ", " + m +
+                        ", " + num(total) + "u, false, true, false, 0u)")}, pc);
+  }
   if (matrix == 0x4e80a400U || matrix == 0x6e80a400U || matrix == 0x4e80ac00U) {
     const bool signedLeft = matrix == 0x4e80a400U;    // SMMLA
     const bool signedRight = matrix != 0x6e80a400U;  // SMMLA or USMMLA

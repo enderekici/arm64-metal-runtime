@@ -53,6 +53,23 @@ ulong2 vop_i8mm(ulong2 accumulator, ulong2 left, ulong2 right,
     }
     return result;
 }
+ulong2 vop_i8mm_dot(ulong2 accumulator, ulong2 left, ulong2 right,
+                    uint bits, bool signedLeft, bool signedRight,
+                    bool indexed, uint index) {
+    ulong2 result = ulong2(0);
+    for (uint lane = 0; lane < bits / 32u; ++lane) {
+        uint sum = uint(lane_read(accumulator, lane, 32u));
+        for (uint byte = 0; byte < 4u; ++byte) {
+            const uint leftIndex = lane * 4u + byte;
+            const uint rightIndex = indexed ? index * 4u + byte : leftIndex;
+            const int a = vop_matrix_byte(lane_read(left, leftIndex, 8u), 0u, signedLeft);
+            const int b = vop_matrix_byte(lane_read(right, rightIndex, 8u), 0u, signedRight);
+            sum += uint(a * b);
+        }
+        lane_add(result, lane, 32u, sum);
+    }
+    return result;
+}
 
 // Standard BFDotAdd (FEAT_BF16 with EBF=0). Products fit in 16 significand bits.
 uint bf16_product(uint left, uint right, uint nan_bits) {
