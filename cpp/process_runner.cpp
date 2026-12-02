@@ -9578,11 +9578,18 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
                 const auto address = hostRegisters[0];
                 if (service == 79) {
                     (void)guestMemory.buffer(address, sizeof(pthread_cond_t), true);
+                    int result = 0;
                     if (hostRegisters[1] != 0) {
-                        throw std::runtime_error("Guest condition attributes unsupported");
+                        pthread_condattr_t attributes;
+                        std::memcpy(&attributes,
+                            guestMemory.buffer(hostRegisters[1], sizeof(attributes)),
+                            sizeof(attributes));
+                        int sharing = 0;
+                        result = ::pthread_condattr_getpshared(&attributes, &sharing);
+                        if (result == 0 && sharing != PTHREAD_PROCESS_PRIVATE) result = ENOTSUP;
                     }
-                    hostRegisters[0] = static_cast<std::uint32_t>(
-                        guestScheduler.initialize_condition(address));
+                    if (result == 0) result = guestScheduler.initialize_condition(address);
+                    hostRegisters[0] = static_cast<std::uint32_t>(result);
                 } else if (!ensureCondition(address)) {
                     hostRegisters[0] = EINVAL;
                 } else if (service == 80) {
