@@ -36,6 +36,27 @@ The low-I/O synthetic hash batch found a crossover on the optimized build.
 Its scope, CPU worker counts and timing boundaries are recorded under
 `/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/perf/`.
 
+The follow-up archive from `d01d741d2210922367f7327801b9ac362578a3b5`
+contains the typed `kevent_qos` bridge, guest-local pthread names, and
+BF16 vector narrowing. Its archive SHA-256 is
+`7578d57b8b96c27ef8b624f1d6e422cd39d3fdf70a6e74d966ca375157a85f9f`.
+The launcher SHA-256 is
+`dbebda77b974fa042bfc3f66c9dde01982e5e580d33a8b3b8275dbe06eedeb2b`.
+The archive passed the 42 launch and 2,048 function comparisons, interpreter
+and demand-cache suites, all 32 component cases, guard and thread-name
+regressions, 29 CLI checks, and compression. The BF16 differential matched
+native output and sticky FP flags, including the existing FP16 control. The
+separate BF16 helper is included only in shaders that call it, keeping ordinary
+NEON shader text unchanged. FP trap enables and FIZ behavior outside this
+conversion remain outside the qualified scope.
+
+The package also matched native in 100 synthetic hash-batch comparisons over
+five batch sizes and four CPU worker counts. At 16,384 invocations, the median
+Metal round trip was 67 ms and the 14-worker native round trip was 94 ms.
+These runs overlapped startup and regression work. Receipts for the archive,
+checks and timings are under
+`/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/name-release/`.
+
 ## 2026-12-02 checkpoint
 
 The package was built from `8e4f92993c27c4fbb169409fd9cbb037c95426c6` on Apple M4 Pro, macOS
