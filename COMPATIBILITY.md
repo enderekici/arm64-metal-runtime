@@ -50,6 +50,12 @@ separate BF16 helper is included only in shaders that call it, keeping ordinary
 NEON shader text unchanged. FP trap enables and FIZ behavior outside this
 conversion remain outside the qualified scope.
 
+JNI advanced through pthread naming, worker creation and VM initialization,
+then reached its 1,250-second limit while still making progress. The separate
+`java -version` run exited 1 at `___chkstk_darwin` after creating a launcher
+thread with a zero guard size. The host stack-probe callback only looked up
+workers with a guard mapping, so that worker's stack lower bound was absent.
+
 The package also matched native in 100 synthetic hash-batch comparisons over
 five batch sizes and four CPU worker counts. At 16,384 invocations, the median
 Metal round trip was 67 ms and the 14-worker native round trip was 94 ms.
