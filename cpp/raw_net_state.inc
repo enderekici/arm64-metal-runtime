@@ -148,8 +148,9 @@ const auto netHostKevent = [](int kind, int kq, const std::vector<std::uint8_t>&
                           eventCount, flags, &zero);
     }
     constexpr std::uint32_t immediate = 0x1U;
-    return static_cast<int>(::syscall(SYS_kevent_qos, kq, changes.data(), changeCount,
-                                      events.data(), eventCount, nullptr, nullptr,
-                                      flags | immediate));
+    return ::kevent_qos(kq,
+                        reinterpret_cast<const struct kevent_qos_s*>(changes.data()),
+                        changeCount, reinterpret_cast<struct kevent_qos_s*>(events.data()),
+                        eventCount, nullptr, nullptr, flags | immediate);
 };
 #pragma clang diagnostic pop

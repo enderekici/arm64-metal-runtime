@@ -89,6 +89,9 @@
 #include <vector>
 
 extern char** environ;
+extern "C" int kevent_qos(int kq, const struct kevent_qos_s* changelist, int nchanges,
+                          struct kevent_qos_s* eventlist, int nevents, void* dataOut,
+                          std::size_t* dataAvailable, unsigned int flags);
 
 namespace arm64metal::process_runner {
 namespace {
