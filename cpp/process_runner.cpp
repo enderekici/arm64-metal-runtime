@@ -2582,9 +2582,9 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
     std::map<std::int64_t, CompiledProcessKernel> kernels;
     std::map<std::int64_t, CompiledProcessKernel> streamingKernels;
     const auto compileKernel = [&](std::int64_t entry, bool allowInterpreter) {
-        const auto plan = plan_process_kernel(image, imports, guestStubs, qsortEntries,
-                                              decodeErrors, entry,
-                                              allowInterpreter && interpreter != nullptr);
+        auto plan = plan_process_kernel(image, imports, guestStubs, qsortEntries,
+                                        decodeErrors, entry,
+                                        allowInterpreter && interpreter != nullptr);
         if (plan.interpreterEligible) {
             progressTrace.event("interpreter-block-ready",
                                 static_cast<std::uint64_t>(entry),
@@ -2598,6 +2598,42 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
 
         const auto started = std::chrono::steady_clock::now();
         progressTrace.event("compile-start", static_cast<std::uint64_t>(entry));
+        const auto leaders = translate_core::block_entries(plan.instructions, entry);
+        std::set<std::int64_t> directCallReturnLeaders;
+        for (const auto& [pc, instruction] : plan.instructions) {
+            (void)pc;
+            if (!instruction.operation ||
+                instruction.operation->opcode != translate_core::Opcode::BranchLink ||
+                instruction.next.size() != 2) {
+                continue;
+            }
+            const auto returnLeader = instruction.next[1];
+            if (leaders.find(returnLeader) != leaders.end()) {
+                directCallReturnLeaders.insert(returnLeader);
+            }
+        }
+        if (!directCallReturnLeaders.empty()) {
+            std::string knownReturn;
+            for (const auto returnLeader : directCallReturnLeaders) {
+                if (!knownReturn.empty()) knownReturn += " || ";
+                knownReturn += "x[30] == " + std::to_string(returnLeader) + "ul";
+            }
+            for (auto& [pc, instruction] : plan.instructions) {
+                (void)pc;
+                if (!instruction.operation ||
+                    instruction.operation->opcode != translate_core::Opcode::Return) {
+                    continue;
+                }
+                const auto dispatch = std::find(instruction.code.begin(),
+                                                instruction.code.end(),
+                                                "x[33] = x[30];");
+                if (dispatch != instruction.code.end()) {
+                    instruction.code.insert(
+                        dispatch,
+                        "if (" + knownReturn + ") { pc = x[30]; break; }");
+                }
+            }
+        }
         const auto cases = translate_core::render_blocks(plan.instructions, entry, "ul");
         const auto source = process_msl::render_source(
             cases, image.is_arm64e_code(image.entry) == std::optional<bool>{false});
