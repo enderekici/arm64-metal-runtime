@@ -120,6 +120,25 @@ The archive SHA-256 is
 The archive and receipts are under
 `/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/split-fill-release/`.
 
+The archive built from `ac409f2c59669cdd3442335cddcfa08d6a836e33` supports
+readable and writable private file views through guest VM mappings. The
+fixture compares fixed and nonfixed views, a permission change, preservation
+after an invalid offset, and private writes that leave the file unchanged.
+The previous split-fill archive failed on the first fixed file view.
+All 35 component cases and the launch, function, interpreter, demand-cache,
+CLI and compression gates passed. The private bytes are copied into guest
+backing when the view is created.
+
+Archive SHA-256 `ced75bc79a8a2f219ac16e929626434b82893782e86595da0068d6b58db2a250`.
+The archive and receipts are under
+`/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/private-vm-release/`.
+
+An earlier fixed-view package reached both core mappings of Azul's shared
+class archive and stopped at the writable nonfixed bitmap mapping. A separate
+split-fill JNI replay with ordinary archive fallback reached an internal
+HotSpot assembler assertion after 57 minutes. Neither run reached the JNI
+result marker.
+
 ## 2026-12-02 checkpoint
 
 The package was built from `8e4f92993c27c4fbb169409fd9cbb037c95426c6` on Apple M4 Pro, macOS
