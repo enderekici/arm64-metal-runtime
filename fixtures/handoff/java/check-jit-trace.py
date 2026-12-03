@@ -13,22 +13,25 @@ stderr = open(stderr_path, encoding="utf-8", errors="replace").read()
 marker_output = stdout if stream == "stdout" else stderr
 assert marker in marker_output, "Java workload result marker missing"
 
-compiled_header = re.search(
-    rf"Compiled method \({re.escape(compiler)}\).*"
+compiled_header = re.compile(
+    rf"Compiled method \({re.escape(compiler)}\).*?[ \t]"
     rf"{re.escape(class_name)}::{re.escape(method_name)}"
     rf"(?: @ \d+)? \(\d+ bytes\)",
-    stdout,
 )
-assert compiled_header, (
-    f"{class_name}::{method_name} did not compile at {compiler}"
+method_code = re.compile(
+    r"^[ \t]*main code[ \t]+\[0x([0-9a-f]+),0x([0-9a-f]+)\]", re.MULTILINE,
 )
-code_range = re.search(
-    r"main code\s+\[0x([0-9a-f]+),0x([0-9a-f]+)\]",
-    stdout[compiled_header.end():],
-)
-assert code_range, "compiled method code range missing"
-start, end = (int(value, 16) for value in code_range.groups())
-assert end > start
+code_ranges = []
+for report in re.split(r"(?=^Compiled method \()", stdout, flags=re.MULTILINE):
+    header, _, body = report.partition("\n")
+    if not compiled_header.match(header):
+        continue
+    code_range = method_code.search(body)
+    if code_range:
+        start, end = (int(value, 16) for value in code_range.groups())
+        assert end > start, "compiled method has an invalid code range"
+        code_ranges.append((start, end))
+assert code_ranges, f"{class_name}::{method_name} has no {compiler} code range"
 
 if trace_required == "1":
     events = re.findall(
@@ -39,8 +42,8 @@ if trace_required == "1":
         stderr,
     )
     dispatched = any(
-        start <= int(pc, 16) < end
-        and int(owner_begin, 16) <= int(pc, 16) < int(owner_end, 16)
+        int(owner_begin, 16) <= int(pc, 16) < int(owner_end, 16)
+        and any(start <= int(pc, 16) < end for start, end in code_ranges)
         for pc, owner_begin, owner_end, *_ in events
     )
     assert dispatched, (
