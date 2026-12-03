@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <iostream>
@@ -1982,6 +1983,16 @@ public:
     JitExecutionTrace() {
         const char* enabled = std::getenv("ARM64_METAL_TRACE_JIT");
         enabled_ = enabled != nullptr && std::strcmp(enabled, "1") == 0;
+        const char* limit = std::getenv("ARM64_METAL_TRACE_JIT_LIMIT");
+        if (enabled_ && limit != nullptr) {
+            const char* end = limit + std::strlen(limit);
+            std::size_t value = 0;
+            const auto parsed = std::from_chars(limit, end, value);
+            if (parsed.ec == std::errc{} && parsed.ptr == end &&
+                value > 0 && value <= 65536) {
+                maximumEvents_ = value;
+            }
+        }
     }
 
     [[nodiscard]] bool enabled() const noexcept { return enabled_; }
@@ -1994,9 +2005,9 @@ public:
         const auto key = std::make_tuple(ownerBegin, backing, generation,
                                           pc, usesInterpreter);
         if (reported_.find(key) != reported_.end()) return;
-        if (reported_.size() == maximumEvents) {
+        if (reported_.size() == maximumEvents_) {
             if (!limitReported_) {
-                std::cerr << "arm64-metal jit-trace event-limit=" << maximumEvents << '\n';
+                std::cerr << "arm64-metal jit-trace event-limit=" << maximumEvents_ << '\n';
                 limitReported_ = true;
             }
             return;
@@ -2012,7 +2023,7 @@ public:
     }
 
 private:
-    static constexpr std::size_t maximumEvents = 256;
+    std::size_t maximumEvents_ = 256;
     bool enabled_ = false;
     bool limitReported_ = false;
     std::set<std::tuple<std::uint64_t, std::size_t, std::uint64_t,

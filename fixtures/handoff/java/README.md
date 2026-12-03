@@ -27,9 +27,11 @@ HotSpot to compile the named non-inlined method at the requested tier and
 obtains the emitted nmethod address range. The guest launch sets
 `ARM64_METAL_TRACE_JIT=1`. The bounded JIT trace reports a dispatch only when
 the PC belongs to an executable dynamic VM mapping that the runtime owns. It
-records at most 256 unique mapping-generation and PC pairs, with mapping
-bounds, backing identity, generation, MAP_JIT status, and whether the GPU used
-translated code or the GPU interpreter. This bounded receipt is independent
+records up to 256 events by default. The Java gate sets
+`ARM64_METAL_TRACE_JIT_LIMIT=16384` so startup stubs leave room for the
+workload dispatches. Each event identifies a mapping generation and PC
+with mapping bounds, backing identity, MAP_JIT status, and GPU backend.
+This bounded receipt is independent
 of the general progress trace's event cap. The gate requires the dispatch PC
 to fall inside HotSpot's emitted nmethod range. Static images and shared-cache
 text do not produce JIT-owned events. The hot method is checked in both the

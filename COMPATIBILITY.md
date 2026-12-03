@@ -234,6 +234,15 @@ workers. Each invocation ran 8,192 rounds and every result matched.
 The host remained under load. See `dczva-protection-release/isolated-batch.json`
 for the timing samples and CPU configurations.
 
+HotSpot startup filled the default JIT trace before the workload ran.
+The Java gate now requests a 16,384-event budget. The owned MAP_JIT rewrite
+fixture matched native results and emitted two mapping generations with the
+default and expanded budgets, one event and one limit message at a budget
+of one, and no events with tracing disabled. The archive passed the launch,
+function and stack checks. Its SHA-256 is
+`64b1f8e2da93429fa28caebacfbddadfe9d915d1e544f77f139a19ba74d486dc`.
+The archive and receipts are under `jit-trace-budget-release/`.
+
 ## 2026-12-02 checkpoint
 
 The package was built from `8e4f92993c27c4fbb169409fd9cbb037c95426c6` on Apple M4 Pro, macOS

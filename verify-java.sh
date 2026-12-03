@@ -51,7 +51,7 @@ run_target() {
         *.native) run_bounded "$run_label" "$@" ;;
         *)
             run_bounded "$run_label" env ARM64_METAL_TRACE=1 \
-                ARM64_METAL_TRACE_JIT=1 \
+                ARM64_METAL_TRACE_JIT=1 ARM64_METAL_TRACE_JIT_LIMIT=16384 \
                 ARM64_METAL_SHARED_CACHE=1 \
                 ARM64_METAL_CACHE_DEMAND=1 ARM64_METAL_CACHE_BOOTSTRAP=1 \
                 ARM64_METAL_CACHE_INITIALIZERS=1 "$runtime" launch "$@"
