@@ -10928,8 +10928,33 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
                 continue;
             }
             if (service == 123) {
+                auto callback = hostRegisters[0];
+                if ((callback & 0xffff000000000000ULL) == 0xa64e000000000000ULL) {
+                    const auto authenticated = decode_guest_ia0_callback(
+                        hostRegisters.data(), hostRegisters.size(), callback);
+                    if (!authenticated) {
+                        throw std::runtime_error("Guest add-image callback authentication failed");
+                    }
+                    callback = *authenticated;
+                } else {
+                    const auto resume = hostRegisters[33];
+                    const auto callerPc = hostRegisters[guestFaultAddress] != kNoFault
+                        ? hostRegisters[guestFaultAddress]
+                        : resume >= 4 ? resume - 4 : 0;
+                    const auto callerAbi = callerPc != 0 && callerPc < guestCodeLimit
+                        ? image.is_arm64e_code(static_cast<std::int64_t>(callerPc))
+                        : std::nullopt;
+                    if (!callerAbi || *callerAbi) {
+                        throw std::runtime_error(
+                            "Guest add-image callback requires an authenticated IA/0 pointer");
+                    }
+                }
+                if (callback >= guestCodeLimit ||
+                    !image.is_code(static_cast<std::int64_t>(callback))) {
+                    throw std::runtime_error("Guest add-image callback target is not executable");
+                }
                 const auto callbackIndex = addImageCallbacks.size();
-                addImageCallbacks.push_back(hostRegisters[0]);
+                addImageCallbacks.push_back(callback);
                 auto notifications = collectImageNotifications(
                     0, imageRegistry.size(), callbackIndex);
                 if (notifications.empty()) {

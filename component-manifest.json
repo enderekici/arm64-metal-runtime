@@ -119,6 +119,20 @@
       "evidence_level": "Exact native and Metal stdout, stderr and exit status."
     },
     {
+      "id": "dyld-add-image-auth",
+      "domain": "Darwin arm64e dyld callbacks",
+      "fixture": "fixtures/handoff/dyld-add-image-auth.c",
+      "compile": ["xcrun", "clang", "-arch", "arm64e", "-Wall", "-Wextra", "-Werror", "-O2", "{source}", "-o", "{executable}"],
+      "required_launch_flags": {"ARM64_METAL_INTERPRETER": "1"},
+      "timeout_seconds": 90,
+      "expected_status": 0,
+      "expected_returncode": 0,
+      "expected_stdout_lines": 1,
+      "polarity": "positive-authenticated-callback",
+      "negative_control": "Callback must observe a real mapped Mach-O header. The optional invalid argument registers a callback with the wrong authentication modifier.",
+      "evidence_level": "Exact native and Metal stdout, stderr, exit status and callback delivery."
+    },
+    {
       "id": "printf-string-precision",
       "domain": "Darwin printf variadic string formatting",
       "fixture": "fixtures/handoff/printf-string-precision.c",
