@@ -1110,7 +1110,8 @@ Instruction make_operation_instruction(Operation operation,
                    std::to_string(mask) + "ul, " +
                    std::to_string(operation.width) + "u, " +
                    std::string(setFlags ? "1u" : "0u") + ", " + flags + ");");
-    if (operation.destination != 31) {
+    // AND/ORR/EOR immediate allow SP as the destination. ANDS discards Rd=31.
+    if (!setFlags || operation.destination != 31) {
       code.push_back("x[" + std::to_string(operation.destination) +
                      "] = logical_result.value;");
     }

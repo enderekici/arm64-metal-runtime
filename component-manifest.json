@@ -119,6 +119,20 @@
       "evidence_level": "Exact native and Metal stdout, stderr and exit status."
     },
     {
+      "id": "logical-immediate-sp",
+      "domain": "ARM64 stack pointer and logical immediates",
+      "fixture": "fixtures/interpreter/logical-immediate-sp.s",
+      "compile": ["xcrun", "clang", "-arch", "arm64", "-nostdlib", "-Wl,-e,_main", "{source}", "-lSystem", "-o", "{executable}"],
+      "required_launch_flags": {"ARM64_METAL_INTERPRETER": "1"},
+      "timeout_seconds": 90,
+      "expected_status": 42,
+      "expected_returncode": 42,
+      "expected_stdout_lines": 0,
+      "polarity": "positive-with-stack-overwrite-control",
+      "negative_control": "Dropping an AND to SP lets the callee overwrite its argument with LR. The fixture also checks ORR and WSP EOR writes, and the TST alias still discards its result.",
+      "evidence_level": "Exact native and Metal exit status with empty output streams."
+    },
+    {
       "id": "demand-unmapped-read",
       "domain": "Darwin demand cache and synchronous signals",
       "fixture": "fixtures/handoff/demand-unmapped-read.c",

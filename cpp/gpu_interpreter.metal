@@ -325,7 +325,7 @@ kernel void run_interpreter(device ulong *state [[buffer(0)]],
                 const ulong lhs = rn == 31u ? 0ul : state[rn];
                 const LogicalShiftedResult result = logical_immediate_apply(
                     opc, lhs, immediate, width, uint(setFlags), uint(state[32]));
-                if (rd != 31u) state[rd] = result.value;
+                if (!setFlags || rd != 31u) state[rd] = result.value;
                 if (setFlags) state[32] = result.flags;
                 if (blockEnd) {
                     pc = instruction.successor0;
