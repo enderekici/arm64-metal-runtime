@@ -35,8 +35,7 @@ int main() {
 
   const auto cached = hostCall("___memset_chk", 0x2004, true);
   assert(has_code(cached, "if (x[2] > x[3])"));
-  assert(has_code(cached, "guest_offset(x[0], x[2], size, writable, true"));
-  assert(has_code(cached, "guest_fill(memory + guest_offset"));
+  assert(has_code(cached, "guest_fill_mapped(memory, x[0], uchar(x[1]), x[2]"));
 
   const auto memset = hostCall("_memset", 0x3004, false);
   assert(has_code(memset, "guest_fill("));

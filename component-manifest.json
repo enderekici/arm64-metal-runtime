@@ -119,6 +119,20 @@
       "evidence_level": "Exact native and Metal stdout, stderr and exit status."
     },
     {
+      "id": "vm-bulk-fill-split",
+      "domain": "Darwin VM and translated memory fills",
+      "fixture": "fixtures/handoff/vm-bulk-fill-split.c",
+      "compile": ["xcrun", "clang", "-arch", "arm64", "-O2", "-fno-builtin-bzero", "-fno-builtin-memset", "-Wall", "-Wextra", "-Werror", "{source}", "-o", "{executable}"],
+      "required_launch_flags": {"ARM64_METAL_INTERPRETER": "1", "ARM64_METAL_SHARED_CACHE": "1", "ARM64_METAL_CACHE_DEMAND": "1"},
+      "timeout_seconds": 120,
+      "expected_status": 0,
+      "expected_returncode": 0,
+      "expected_stdout_lines": 1,
+      "polarity": "positive",
+      "negative_control": "Checks bzero and memset across separately backed adjacent pages while preserving bytes outside the fill and in an unrelated mapping.",
+      "evidence_level": "Exact native and Metal stdout, stderr and exit status."
+    },
+    {
       "id": "pthread-stack-protect",
       "domain": "Darwin pthread stack protection",
       "fixture": "fixtures/handoff/pthread-stack-protect.c",

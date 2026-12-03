@@ -21,6 +21,48 @@ inline constexpr std::uint64_t guestDataAddressMask = (std::uint64_t{1} << 47) -
 inline constexpr std::uint64_t guestDataTokenBuckets = 255;
 inline constexpr std::uint64_t guestTokenIndexShift = 3;
 
+constexpr std::string_view kMappedFillMsl = R"MSL(bool guest_fill_mapped(
+    device uchar *memory, ulong address, uchar value, ulong count, ulong size,
+    device const ulong *writable, device ulong *state,
+    device const ulong *resident, device const ulong *config) {
+    const ulong savedAddress = state[875];
+    const ulong savedWidth = state[877];
+    const ulong contiguous = guest_offset(address, count, size, writable, true,
+                                          state, resident, config);
+    if (contiguous != ~0ul) {
+        guest_fill(memory + contiguous, value, count);
+        return true;
+    }
+    constexpr ulong addressMask = 0x00fffffffffffffful;
+    address &= addressMask;
+    if (address < config[1] || count > addressMask - address + 1ul) return false;
+
+    // An otherwise valid guest span may cross independently backed mappings.
+    // Validate the complete guest range before changing any bytes.
+    state[875] = savedAddress;
+    state[877] = savedWidth;
+    for (uint pass = 0; pass < 2; ++pass) {
+        for (ulong done = 0; done < count;) {
+            const ulong cursor = address + done;
+            ulong chunk = count - done;
+            for (ulong i = 0; i < resident[0]; ++i) {
+                device const ulong *entry = resident + 1ul + 4ul * i;
+                if (cursor >= entry[0] && cursor < entry[1]) {
+                    chunk = min(chunk, entry[1] - cursor);
+                    break;
+                }
+            }
+            const ulong offset = guest_offset(cursor, chunk, size, writable, true,
+                                              state, resident, config);
+            if (offset == ~0ul) return false;
+            if (pass == 1) guest_fill(memory + offset, value, chunk);
+            done += chunk;
+        }
+    }
+    return true;
+}
+)MSL";
+
 constexpr std::string_view kProcessMetalTemplate = R"PROCESS_MSL(
     #include <metal_stdlib>
     using namespace metal;
@@ -1086,7 +1128,7 @@ constexpr std::string_view kProcessMetalTemplate = R"PROCESS_MSL(
     void guest_fill(device uchar *dst, uchar value, ulong count) {
         for (ulong i = 0; i < count; ++i) dst[i] = value;
     }
-    void guest_pattern(device uchar *dst, device const uchar *src, ulong count, uint width) {
+    @MAPPED_FILL_MSL_SOURCE@void guest_pattern(device uchar *dst, device const uchar *src, ulong count, uint width) {
         uchar pattern[16];
         for (uint i = 0; i < width; ++i) pattern[i] = src[i];
         for (ulong i = 0; i < count; ++i) dst[i] = pattern[i & (width - 1)];
@@ -1237,10 +1279,13 @@ std::string render_source(std::string_view rendered_cases, bool plain_arm64_main
     neonSource += "\n";
     neonSource += neon_bfloat_metal_source();
   }
-  const std::array<std::pair<std::string_view, std::string>, 19> values = {{
+  const std::array<std::pair<std::string_view, std::string>, 20> values = {{
       {"@RENDERED_CASES@", std::string(rendered_cases)},
       {"@GUEST_NEON_SOURCE@", std::move(neonSource)},
       {"@GUEST_MEMORY_MSL_SOURCE@", std::string(guestMemoryMslSource)},
+      {"@MAPPED_FILL_MSL_SOURCE@",
+       rendered_cases.find("guest_fill_mapped(") != std::string_view::npos
+           ? std::string(kMappedFillMsl) : std::string{}},
       {"@GUEST_DATA_ADDRESS_MASK@", decimal(guestDataAddressMask)},
       {"@GUEST_DATA_TOKEN_BUCKETS@", decimal(guestDataTokenBuckets)},
       {"@GUEST_FPCR@", decimal(guestFPCR)},

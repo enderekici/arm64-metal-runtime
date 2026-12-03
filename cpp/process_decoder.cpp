@@ -101,12 +101,16 @@ Instruction hostCall(const std::string &name,
     std::string source =
         cached ? mappedOffset("x[1]", sourceWidth, false) : "x[1]";
     bool hasSource = copy || pattern != patternWidths.end();
+    const bool mappedFill = cached && !hasSource;
+    const std::string fillValue = zero ? "0" : "uchar(x[1])";
     std::string sourceBounds =
         !hasSource ? ""
         : cached   ? " || " + source + " == ~0ul"
                    : " || x[1] > size || " + sourceWidth + " > size - x[1]";
     std::string destinationBounds =
-        cached ? destination + " == ~0ul"
+        mappedFill ? "!guest_fill_mapped(memory, x[0], " + fillValue + ", " +
+                         count + ", size, writable, x, resident, config)"
+        : cached ? destination + " == ~0ul"
                : "x[0] > size || " + count +
                      " > size - x[0] || !guest_write(x[0], " + count +
                      ", writable)";
@@ -118,9 +122,9 @@ Instruction hostCall(const std::string &name,
       const auto helper = name == "_memmove" ? "guest_move" : "guest_copy";
       operation = std::string(helper) + "(memory + " + destination + ", memory + " +
                   source + ", " + count + ");";
-    } else {
+    } else if (!mappedFill) {
       operation = "guest_fill(memory + " + destination + ", " +
-                  (zero ? "0" : "uchar(x[1])") + ", " + count + ");";
+                  fillValue + ", " + count + ");";
     }
     Strings code{returnAddress ? "x[30] = " + str(*returnAddress) + "ul;" : ""};
     if (checkedCopy || checkedFill) {
@@ -137,8 +141,9 @@ Instruction hostCall(const std::string &name,
         : "";
     code.insert(code.end(), {"if (" + count + " != 0) {",
          "if (" + destinationBounds + sourceBounds +
-             ") { " + failureAddress + "x[33] = pc; x[34] = 2; return; }",
-         operation, "}", "if (x[30] == " + str(guestReturnSentinel) +
+             ") { " + failureAddress + "x[33] = pc; x[34] = 2; return; }"});
+    if (!operation.empty()) code.push_back(std::move(operation));
+    code.insert(code.end(), {"}", "if (x[30] == " + str(guestReturnSentinel) +
              "ul) { x[34] = 0; return; }",
          "if (x[30] >= " + str(guestCodeLimit) + "ul) { x[874] = x[30]; x[33] = pc; x[34] = 3; return; }",
          "pc = x[30]; break;"});
