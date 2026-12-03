@@ -119,6 +119,20 @@
       "evidence_level": "Exact native and Metal stdout, stderr and exit status."
     },
     {
+      "id": "dc-zva",
+      "domain": "ARM64 data cache zero",
+      "fixture": "fixtures/handoff/dczva.c",
+      "compile": ["xcrun", "clang", "-arch", "arm64", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "{source}", "-o", "{executable}"],
+      "required_launch_flags": {"ARM64_METAL_INTERPRETER": "1"},
+      "timeout_seconds": 90,
+      "expected_status": 0,
+      "expected_returncode": 0,
+      "expected_stdout_lines": 1,
+      "polarity": "positive",
+      "negative_control": "Checks native block size, an unaligned address rounding down, and both neighboring blocks remaining intact.",
+      "evidence_level": "Exact native and Metal stdout, stderr and exit status."
+    },
+    {
       "id": "mmap-fixed-private-file",
       "domain": "Darwin private file-backed memory",
       "fixture": "fixtures/handoff/mmap-fixed-private-file.c",

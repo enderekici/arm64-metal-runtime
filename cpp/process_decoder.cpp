@@ -444,6 +444,29 @@ Instruction decode_process(uint32_t bits, int64_t pc,
       (contains({0xd503309f, 0xd50330bf}, dataBarrier) && field(8, 2) != 0)) {
     return emit((std::string("threadgroup_barrier(mem_flags::mem_device);")));
   }
+  const auto cacheZeroInstruction = bits & 0xffffffe0U;
+  if (cacheZeroInstruction == 0xd53b00e0U || cacheZeroInstruction == 0xd50b7420U) {
+    static const auto dczid = [] {
+      std::uint64_t value = 16U;
+#if defined(__aarch64__)
+      __asm__ volatile("mrs %0, dczid_el0" : "=r"(value));
+#endif
+      return value;
+    }();
+    if (cacheZeroInstruction == 0xd53b00e0U) {
+      return rd == 31 ? emit() : emit(reg(rd) + " = " + str(dczid) + "ul;");
+    }
+    if ((dczid & 16U) != 0) {
+      return make_instruction(
+          {"x[33] = " + str(pc) + "ul; x[34] = 14; return;"}, {});
+    }
+    const auto bytes = 4U << (dczid & 15U);
+    return emit("{ ulong address = " + reg(rd) + " & ~" + str(bytes - 1) + "ul;",
+                "if (" + outside("address", bytes, false) + ") { x[" +
+                    str(guestFaultAddress) + "] = " + reg(rd) + "; x[34] = 2; return; }",
+                "guest_fill(memory + " + physical("address", bytes, false) +
+                    ", 0, " + str(bytes) + "ul); }");
+  }
   if ((bits & 0xffffffe0) == 0xd53bd060) {
     return rd == 31 ? emit()
                     : emit((std::string(str(reg(rd))) + " = x[" +

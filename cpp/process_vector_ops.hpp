@@ -526,12 +526,6 @@ inline std::optional<translate_core::Instruction> system_hints(std::uint32_t bit
                                                                 bool) {
   if (bits == 0xd503203fU) return make({}, pc);
   if (bits == 0xd50330ffU) return make({"threadgroup_barrier(mem_flags::mem_device);"}, pc);
-  // DCZID_EL0: report DC ZVA as prohibited so guests use ordinary stores.
-  if ((bits & 0xffffffe0U) == 0xd53b00e0U) {
-    const auto rt = field(bits, 0, 5);
-    if (rt == 31) return make({}, pc);
-    return make({"x[" + num(rt) + "] = 16ul;"}, pc);
-  }
   return std::nullopt;
 }
 
