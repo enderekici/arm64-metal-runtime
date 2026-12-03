@@ -119,6 +119,20 @@
       "evidence_level": "Exact native and Metal stdout, stderr and exit status."
     },
     {
+      "id": "mmap-fixed-private-file",
+      "domain": "Darwin private file-backed memory",
+      "fixture": "fixtures/handoff/mmap-fixed-private-file.c",
+      "compile": ["xcrun", "clang", "-arch", "arm64", "-O1", "-Wall", "-Wextra", "-Werror", "{source}", "-o", "{executable}"],
+      "required_launch_flags": {"ARM64_METAL_INTERPRETER": "1", "ARM64_METAL_SHARED_CACHE": "1", "ARM64_METAL_CACHE_DEMAND": "1"},
+      "timeout_seconds": 120,
+      "expected_status": 0,
+      "expected_returncode": 0,
+      "expected_stdout_lines": 1,
+      "polarity": "positive",
+      "negative_control": "Checks fixed private views, private writes, and a rejected unaligned file offset without replacing previous mappings.",
+      "evidence_level": "Exact native and Metal stdout, stderr and exit status."
+    },
+    {
       "id": "vm-bulk-fill-split",
       "domain": "Darwin VM and translated memory fills",
       "fixture": "fixtures/handoff/vm-bulk-fill-split.c",

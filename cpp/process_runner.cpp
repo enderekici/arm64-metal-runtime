@@ -6671,10 +6671,12 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
                                             std::uint32_t currentProtection,
                                             std::uint32_t maximumProtection,
                                             std::uint32_t inheritance,
-                                            std::uint32_t tag) {
+                                            std::uint32_t tag,
+                                            std::string_view initialBytes) {
         progressTrace.event("vm-overwrite-enter", guestAddress, size);
         const auto pageSize = bootstrap.pageSize;
-        if (size == 0 || pageSize == 0 || (pageSize & (pageSize - 1)) != 0 ||
+        if (size == 0 || initialBytes.size() > size ||
+            pageSize == 0 || (pageSize & (pageSize - 1)) != 0 ||
             guestAddress > std::numeric_limits<std::uint64_t>::max() - size) {
             return kernInvalidArgument;
         }
@@ -6684,6 +6686,14 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
         }
         const auto begin = guestAddress & ~(pageSize - 1);
         const auto end = (requestedEnd + pageSize - 1) & ~(pageSize - 1);
+        const auto initializeBacking = [&](std::size_t backing) {
+            auto* bytes = static_cast<std::uint8_t*>(memoryBuffer.data()) + backing;
+            if (!initialBytes.empty()) {
+                std::memcpy(bytes, initialBytes.data(), initialBytes.size());
+            }
+            std::memset(bytes + initialBytes.size(), 0,
+                        static_cast<std::size_t>(end - begin) - initialBytes.size());
+        };
         if (image.mapping_backing_end() >
             std::numeric_limits<std::uint64_t>::max() - guestMappingBase) {
             return kernInvalidAddress;
@@ -6807,8 +6817,7 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
                 } catch (...) {
                     return kernNoSpace;
                 }
-                std::memset(static_cast<std::uint8_t*>(memoryBuffer.data()) + backing, 0,
-                            static_cast<std::size_t>(end - begin));
+                initializeBacking(backing);
                 syncResidentTable();
                 retiredBackings.clear();
                 guestAddress = begin;
@@ -7069,8 +7078,7 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
                     vmReservations.swap(stagedReservations);
                     resident.swap(stagedResident);
                     commitDynamicCodeRegions(std::move(stagedCodeRegions));
-                    std::memset(static_cast<std::uint8_t*>(memoryBuffer.data()) + backing, 0,
-                                static_cast<std::size_t>(end - begin));
+                    initializeBacking(backing);
                     syncResidentTable();
                     reclaimedRollback.committed = true;
                     retiredBackings.erase(std::remove_if(retiredBackings.begin(),
@@ -7217,8 +7225,7 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
         } catch (...) {
             return kernNoSpace;
         }
-        std::memset(static_cast<std::uint8_t*>(memoryBuffer.data()) + backing, 0,
-                    static_cast<std::size_t>(end - begin));
+        initializeBacking(backing);
         syncResidentTable();
         guestAddress = begin;
         return kernSuccess;

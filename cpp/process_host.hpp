@@ -14,6 +14,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <sys/types.h>
 #include <vector>
 
@@ -317,7 +318,8 @@ struct HostServiceState {
     std::function<std::uint32_t(std::uint64_t& guestAddress, std::uint64_t size,
                                 std::uint32_t currentProtection,
                                 std::uint32_t maximumProtection,
-                                std::uint32_t inheritance, std::uint32_t tag)> machVmOverwrite;
+                                std::uint32_t inheritance, std::uint32_t tag,
+                                std::string_view initialBytes)> machVmOverwrite;
     std::function<std::uint32_t(std::uint64_t guestAddress, std::uint64_t size)>
         machVmDeallocate;
     std::function<std::optional<std::uint64_t>()> currentThreadStackFloor;

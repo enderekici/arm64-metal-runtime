@@ -3765,7 +3765,7 @@ HostServiceResult dispatch_guest_host_service(
                 }
                 const auto result = state.machVmOverwrite(
                     address, registers[2], currentProtection, maximumProtection,
-                    inheritance, rawFlags >> 24U);
+                    inheritance, rawFlags >> 24U, {});
                 if (result == kernSuccess) {
                     addressStorage = memory.buffer(registers[1], sizeof(address), true);
                     std::memcpy(addressStorage, &address, sizeof(address));
@@ -4946,7 +4946,7 @@ HostServiceResult dispatch_guest_host_service(
             registers[0] = static_cast<std::uint64_t>(static_cast<std::int64_t>(result));
             break;
         }
-        case 107: {  // anonymous guest mappings and read-only file-backed mappings
+        case 107: {  // anonymous and file-backed guest mappings
             const auto page_size = bootstrap.pageSize;
             const auto flags = static_cast<std::uint32_t>(registers[3]);
             const auto jit_flag = static_cast<std::uint32_t>(MAP_JIT);
@@ -4994,7 +4994,7 @@ HostServiceResult dispatch_guest_host_service(
                     ? (protection == 0 ? 0U : (state.jitWriteProtected ? 5U : 3U))
                     : protection;
                 const auto result = fixed
-                    ? state.machVmOverwrite(address, length, effective_protection, 7, 1, 0)
+                    ? state.machVmOverwrite(address, length, effective_protection, 7, 1, 0, {})
                     : state.machVmAllocate(length, page_size,
                           effective_protection, 7, address, jit_mapping, 1, 0);
                 if (result != 0) {
@@ -5013,10 +5013,15 @@ HostServiceResult dispatch_guest_host_service(
                 registers[0] = failure;
                 break;
             }
-            if (registers[0] != 0 || registers[1] == 0 ||
-                registers[1] > std::numeric_limits<std::size_t>::max() ||
-                registers[2] != PROT_READ || registers[3] != MAP_SHARED || file_offset < 0 ||
-                page_size == 0 || static_cast<std::uint64_t>(file_offset) % page_size != 0) {
+            const bool fixed_private = flags == (MAP_FIXED | MAP_PRIVATE);
+            const auto protection = static_cast<std::uint32_t>(registers[2]);
+            if (registers[1] == 0 ||
+                registers[1] > std::numeric_limits<std::size_t>::max() || file_offset < 0 ||
+                page_size == 0 || static_cast<std::uint64_t>(file_offset) % page_size != 0 ||
+                (fixed_private
+                    ? registers[0] == 0 || registers[0] % page_size != 0 || (protection & ~3U) != 0
+                    : registers[0] != 0 || protection != PROT_READ ||
+                      (flags != MAP_SHARED && flags != MAP_PRIVATE))) {
                 set_errno(EINVAL);
                 registers[0] = failure;
                 break;
@@ -5033,8 +5038,45 @@ HostServiceResult dispatch_guest_host_service(
                 registers[0] = failure;
                 break;
             }
+            if (fixed_private) {
+                if (!state.machVmOverwrite) {
+                    set_errno(ENOMEM);
+                    registers[0] = failure;
+                    break;
+                }
+                std::string bytes;
+                try {
+                    bytes.resize(static_cast<std::size_t>(registers[1]));
+                } catch (const std::exception&) {
+                    set_errno(ENOMEM);
+                    registers[0] = failure;
+                    break;
+                }
+                std::size_t copied = 0;
+                while (copied < bytes.size()) {
+                    const auto count = std::min(bytes.size() - copied,
+                        static_cast<std::size_t>(std::numeric_limits<ssize_t>::max()));
+                    const auto result = ::pread(descriptor, bytes.data() + copied, count,
+                        static_cast<off_t>(file_offset + static_cast<std::int64_t>(copied)));
+                    if (result < 0 && errno == EINTR) continue;
+                    if (result <= 0) {
+                        set_errno(result == 0 ? EINVAL : errno);
+                        break;
+                    }
+                    copied += static_cast<std::size_t>(result);
+                }
+                auto address = registers[0];
+                registers[0] = failure;
+                if (copied != bytes.size()) break;
+                if (state.machVmOverwrite(address, bytes.size(), protection, 3, 1, 0, bytes) != 0) {
+                    set_errno(ENOMEM);
+                    break;
+                }
+                registers[0] = address;
+                break;
+            }
             void* host_address = ::mmap(nullptr, static_cast<std::size_t>(registers[1]),
-                                        PROT_READ, MAP_SHARED, descriptor,
+                                        PROT_READ, static_cast<int>(flags), descriptor,
                                         static_cast<off_t>(file_offset));
             if (host_address == MAP_FAILED) {
                 set_errno(errno);
