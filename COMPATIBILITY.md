@@ -243,6 +243,18 @@ function and stack checks. Its SHA-256 is
 `64b1f8e2da93429fa28caebacfbddadfe9d915d1e544f77f139a19ba74d486dc`.
 The archive and receipts are under `jit-trace-budget-release/`.
 
+The archive from `c5ffbb6182b9c5582de7483b90621ebfecfc768d` handles
+`printf` string precision and bounds guest-memory reads to the requested byte
+count. The previous Azul JNI and C2 JNI profiles reached the installed
+`libsystem_coreservices` call whose format is `%s%.*s/%s/%s`. The previous
+archive rejected the conversion. The native oracle and both GPU launch modes
+matched for this format, width, truncation, and strings bordering a protected
+page. All 41 selected component cases, 42 launch and 2,048 function
+comparisons, the interpreter and formatter tests, the 29 unchanged CLI checks,
+and compression passed. Archive SHA-256 is
+`141ad1e50306ea31d39e625dd5eb382b5a083e56de7fddd74ad06d5542145ed4`.
+Receipts and JVM replays are under `string-precision-release/`.
+
 ## 2026-12-02 checkpoint
 
 The package was built from `8e4f92993c27c4fbb169409fd9cbb037c95426c6` on Apple M4 Pro, macOS

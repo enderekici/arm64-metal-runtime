@@ -12,9 +12,11 @@ logical immediates in both backends. The native call-stub fixture reproduces
 the HotSpot argument overwrite on the earlier archive. JNI on the corrected
 archive passed that fault and reached the sandbox container status query in
 Java's system-properties initialization. The `06d0553` archive matches the
-native result for the guest self query. The Java result checks still require
-the workload markers and the matching C2 method code range and GPU dispatch
-trace.
+native result for the guest self query. JNI then reached `snprintf` string
+precision in `libsystem_coreservices`. The `c5ffbb6` archive matches native
+formatting for the exact format and for output sourced from a protected page
+boundary. The Java result checks still require the workload markers and the
+matching C2 method code range and GPU dispatch trace.
 Record native and guest streams, raw statuses and archive hashes in
 `COMPATIBILITY.md` and
 `/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/`.
