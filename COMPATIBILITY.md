@@ -172,6 +172,26 @@ Archive SHA-256 `6d91f4f0c79466f06d891dff2cac1cd839022c1d7357fbeb57e7d53128bcfba
 The archive and receipts are under
 `/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/dczva-protection-release/`.
 
+After DC ZVA, Azul mapped its shared classes and heap, finished generating
+and dispatching executable stubs, then stopped on a one-byte read from an
+unmapped address. The native control delivered SIGSEGV with `SEGV_ACCERR`
+at that address and preserved the read's destination register when its
+handler advanced the PC. The previous launcher exited before delivering a
+signal. The archive from `6ca904747ed0a35eff34f05bd6e878cf6b578473`
+matches that native control with demand cache enabled in both launch modes.
+The 180-second translated run with all cached initializers timed out during
+startup. Its focused run with demand cache and no cached initializers passed.
+
+The archive passed all 38 selected component cases, 42 launch comparisons,
+2,048 function comparisons, the interpreter and demand-cache gates, 29
+unchanged CLI checks, and compression. Archive SHA-256 is
+`1e085539d8ed01eeb2da1be85ba65d43ddf1a465d1039de556c72618554102c4`.
+JNI and C2 acceptance still require the workload result markers. The C2
+checker now matches the dispatch against every code range reported for the
+target method and rejects addresses reported for another method. The archive
+and receipts are under
+`/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/unmapped-demand-release/`.
+
 ## 2026-12-02 checkpoint
 
 The package was built from `8e4f92993c27c4fbb169409fd9cbb037c95426c6` on Apple M4 Pro, macOS
