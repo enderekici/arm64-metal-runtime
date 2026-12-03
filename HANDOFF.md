@@ -23,6 +23,84 @@ Record native and guest streams, raw statuses and archive hashes in
 `COMPATIBILITY.md` and
 `/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/`.
 
+### Paused on 2026-12-03 at 12:30 GMT
+
+The integrated runtime is `8bd5cde6a6b2158d86713abea283613f7916d366`
+on `codex/tu-thread`. The frozen archive was built from `e0cfedf` and
+passed all 42 selected component cases, 42 launch and 2,048 function
+comparisons, interpreter and demand-cache verification, the 29 unchanged
+CLI checks, and compression. Archive SHA-256 is
+`07f024e8f2603b29113098eb321ce0995b3ae186458cb748c079ed1561f43506`.
+The most recent independently verified fix authenticates dyld add-image
+callbacks before dispatch. Both earlier JNI profiles stopped at that call
+after passing the formatter. The latest package passed the signed
+registration oracle in both GPU launch modes and rejected a wrong modifier.
+
+All four package JVM replays were stopped on request and recorded raw exit
+143. `stopped-for-handoff.txt` and the four run directories retain their
+last observed state. These runs ended before reaching a workload result.
+The native control confirmed that libsystem_trace next registers a
+remove-image callback and that native JNI keeps libjvm mapped after
+`dlclose`. Check the next guest result before changing the unload path.
+
+| Replay | Last sampled dispatch count | Acceptance evidence |
+| --- | ---: | --- |
+| `jni-cds` | 751,482 | Raw exit 0 and `create=0 result=42 destroy=0` |
+| `c2-via-jni` | 794,494 | Raw exit 0, `iterations=64 checksum=1272652909 destroy=0` and a GPU dispatch inside the reported C2 method range |
+| `c2-cli` | 211,907 | Raw exit 0, `iterations=500000 checksum=4045347071` and the corresponding C2 dispatch |
+| `version` | 37,164 | Raw exit 0 and native Azul 26.0.1 version output |
+
+Resume from this worktree in zsh. These commands use a new receipt directory
+and the same frozen binary and GPU lock pool.
+
+```zsh
+work=/Users/ender/code/evamcep/arm64-metal-work
+wave="$work/logs/headless-20261202"
+release="$wave/dyld-callback-auth-release"
+runtime="$release/arm64-metal-cpp-macos/arm64-metal"
+jdk="$HOME/Library/Java/JavaVirtualMachines/azul-26.0.1/Contents/Home"
+controls="$wave/native-control"
+resume="$(mktemp -d "$wave/jvm-resume.XXXXXX")"
+(cd "$release" && shasum -a 256 -c artifacts.sha256) || return
+unset JAVA_TOOL_OPTIONS
+export ARM64_METAL_SHARED_CACHE=1 ARM64_METAL_CACHE_DEMAND=1
+export ARM64_METAL_CACHE_BOOTSTRAP=1 ARM64_METAL_CACHE_INITIALIZERS=1
+export ARM64_METAL_INTERPRETER=1 ARM64_METAL_KERNEL_CACHE="$wave/app-corpus/kernel-cache"
+export ARM64_METAL_TRACE=1 ARM64_METAL_TRACE_PROGRESS_LIMIT=700
+export ARM64_METAL_TRACE_THREADS=1 ARM64_METAL_TRACE_FATAL_SIGNAL=1
+export ARM64_METAL_TRACE_JIT=1 ARM64_METAL_TRACE_JIT_LIMIT=16384 ARM64_METAL_PERF_SUMMARY=1
+
+run_guest() {
+  local label=$1
+  shift
+  mkdir -p "$resume/$label" || return
+  (
+    cd "$resume/$label" || exit
+    export ARM64_METAL_BOUNDARY_TRACE=guest.boundary
+    "$work/bin/gpulock" /usr/bin/timeout -k 10 7200 "$runtime" launch "$@" \
+      >guest.stdout 2>guest.stderr
+    echo $? >guest.status
+  )
+}
+
+jni_profile='-Xms16m -Xmx128m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:-UsePerfData -XX:StringTableSize=1024 -Xint -Xshare:on -XX:+UnlockDiagnosticVMOptions -XX:ArchiveRelocationMode=0 -Xlog:aot=debug,cds=debug:stderr'
+c2_args=("${(@f)$(<"$release/c2-cli/native.args")}")
+JAVA_TOOL_OPTIONS="$jni_profile" run_guest jni-cds \
+  "$controls/jni-vm-smoke" "$jdk/lib/server/libjvm.dylib" "$controls/classes" &
+JAVA_TOOL_OPTIONS="$(<"$controls/c2-via-jni/profile.txt")" run_guest c2-via-jni \
+  "$controls/c2-via-jni/jni-c2-smoke" "$jdk/lib/server/libjvm.dylib" "$controls/classes" &
+run_guest c2-cli "$jdk/bin/java" "${c2_args[@]}" &
+run_guest version "$jdk/bin/java" -version &
+wait
+```
+
+For C2, run `fixtures/handoff/java/check-jit-trace.py` with the guest stdout
+and stderr followed by `c2 HotWorkload mix`, the exact marker in the table,
+and `stdout 1`. Check each raw exit independently. Compare the version
+streams with `native-control/version.stdout` and `version.stderr` after
+removing the runtime's trace diagnostics. Resume the first headless Java
+checkpoint before widening the compatibility scope to general macOS apps.
+
 The 2026-12-02 ISA package from `8e4f92993c27c4fbb169409fd9cbb037c95426c6`
 adds scalar byte reversal groups, Darwin link-register pointer-authentication
 hints, S-width SME MOVA writes to ZA, and standard BF16 BFMMLA. It passed
