@@ -12894,6 +12894,23 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
                         continue;
                     }
                 }
+                if (policy == "Sandbox" && registers[1] == 4) {
+                    std::array<std::uint64_t, 5> request{};
+                    if (!guestMemory.is_guest_readable(registers[2], sizeof(request))) {
+                        rawFailQuiet(EFAULT);
+                        continue;
+                    }
+                    std::memcpy(request.data(),
+                                guestMemory.buffer(registers[2], sizeof(request)),
+                                sizeof(request));
+                    if (request[0] == static_cast<std::uint64_t>(::getpid()) &&
+                        request[1] == 0 && request[4] == 0) {
+                        // The guest has no sandbox container path. Like the
+                        // native self-query on this host, leave output untouched.
+                        rawFailQuiet(ENOTSUP);
+                        continue;
+                    }
+                }
                 if ((registers[1] != 2 || policy != "Sandbox") && guest_survey::enabled()) {
                     survey("mac_policy", static_cast<std::int64_t>(syscall),
                            policy + ":" + std::to_string(registers[1]));

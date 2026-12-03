@@ -119,6 +119,20 @@
       "evidence_level": "Exact native and Metal stdout, stderr and exit status."
     },
     {
+      "id": "sandbox-container-self",
+      "domain": "Darwin sandbox container status",
+      "fixture": "fixtures/handoff/sandbox-container-self.c",
+      "compile": ["xcrun", "clang", "-arch", "arm64", "-Wall", "-Wextra", "-Werror", "-O2", "{source}", "-o", "{executable}"],
+      "required_launch_flags": {"ARM64_METAL_SHARED_CACHE": "1", "ARM64_METAL_CACHE_DEMAND": "1", "ARM64_METAL_INTERPRETER": "1"},
+      "timeout_seconds": 120,
+      "expected_status": 0,
+      "expected_returncode": 0,
+      "expected_stdout_lines": 1,
+      "polarity": "positive-with-output-preservation",
+      "negative_control": "The cached wrapper resolves both zero and explicit self to the current PID. Neither call may modify the output buffer.",
+      "evidence_level": "Exact native and Metal stdout, stderr, exit status, errno and output bytes."
+    },
+    {
       "id": "logical-immediate-sp",
       "domain": "ARM64 stack pointer and logical immediates",
       "fixture": "fixtures/interpreter/logical-immediate-sp.s",
