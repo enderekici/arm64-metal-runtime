@@ -109,6 +109,17 @@ Metaspace after 2,082 seconds and 1,695,085 dispatches. It exited 1 during
 `0x7200050000`. It did not reach the JNI result marker. The frozen input
 and receipts are in `name-release/serial-jni/`.
 
+The archive built from `f5a5da42e84a92f59b106cd775b4c2599cbb7804` fills
+adjacent guest pages with separate backing allocations. The original package
+failed the focused 1,144-byte `bzero` call. The replacement matched native
+for both `bzero` and `memset`, including bytes outside the fill. It passed
+42 launch and 2,048 function comparisons, all 34 component cases, interpreter
+and demand-cache verification, 29 unchanged CLI checks, and compression.
+The archive SHA-256 is
+`abad67e28a5c0e2fe9b6ee31ad5ba9d20269e6c81d3d270f08c1b615bc0d8499`.
+The archive and receipts are under
+`/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/split-fill-release/`.
+
 ## 2026-12-02 checkpoint
 
 The package was built from `8e4f92993c27c4fbb169409fd9cbb037c95426c6` on Apple M4 Pro, macOS
