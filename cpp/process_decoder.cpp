@@ -461,11 +461,21 @@ Instruction decode_process(uint32_t bits, int64_t pc,
           {"x[33] = " + str(pc) + "ul; x[34] = 14; return;"}, {});
     }
     const auto bytes = 4U << (dczid & 15U);
+    const auto size = str(bytes) + "ul";
     return emit("{ ulong address = " + reg(rd) + " & ~" + str(bytes - 1) + "ul;",
-                "if (" + outside("address", bytes, false) + ") { x[" +
-                    str(guestFaultAddress) + "] = " + reg(rd) + "; x[34] = 2; return; }",
+                "if (" + outside("address", bytes, false) + ") {",
+                // A fully resident block can fail translation because it is
+                // protected. Deliver the fault instead of requesting its page.
+                "ulong untagged = address & 0x00fffffffffffffful;",
+                "for (ulong i = 0; i < resident[0]; ++i) { "
+                "device const ulong *range = resident + 1 + 4 * i; "
+                "if (untagged >= range[0] && untagged < range[1] && " +
+                    size + " <= range[1] - untagged) { x[" +
+                    str(guestCacheFaultAddress) + "] = ~0ul; break; } }",
+                "x[" + str(guestFaultAddress) + "] = " + reg(rd) +
+                    " & 0x00fffffffffffffful; x[34] = 2; return; }",
                 "guest_fill(memory + " + physical("address", bytes, false) +
-                    ", 0, " + str(bytes) + "ul); }");
+                    ", 0, " + size + "); }");
   }
   if ((bits & 0xffffffe0) == 0xd53bd060) {
     return rd == 31 ? emit()

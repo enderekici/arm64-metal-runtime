@@ -133,6 +133,22 @@
       "evidence_level": "Exact native and Metal stdout, stderr and exit status."
     },
     {
+      "id": "dc-zva-readonly",
+      "domain": "ARM64 data cache zero",
+      "fixture": "fixtures/handoff/dczva.c",
+      "compile": ["xcrun", "clang", "-arch", "arm64", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "{source}", "-o", "{executable}"],
+      "native_args": ["readonly"],
+      "guest_args": ["readonly"],
+      "required_launch_flags": {"ARM64_METAL_INTERPRETER": "1", "ARM64_METAL_SHARED_CACHE": "1", "ARM64_METAL_CACHE_DEMAND": "1"},
+      "timeout_seconds": 90,
+      "expected_status": 138,
+      "expected_returncode": -10,
+      "expected_stdout_lines": 0,
+      "polarity": "negative-page-protection",
+      "negative_control": "The zero instruction targets a resident read-only VM page and must deliver SIGBUS.",
+      "evidence_level": "Exact native and Metal signal return code and empty output streams."
+    },
+    {
       "id": "mmap-fixed-private-file",
       "domain": "Darwin private file-backed memory",
       "fixture": "fixtures/handoff/mmap-fixed-private-file.c",
