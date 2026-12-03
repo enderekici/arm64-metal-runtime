@@ -11134,6 +11134,7 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
         const bool alignmentFault = status == guestReadAlignmentFaultStatus ||
                                     status == guestWriteAlignmentFaultStatus;
         if (status == 2 || alignmentFault) {
+            bool unresolvedCacheAccess = false;
             if (!alignmentFault && cache_faulted(registers) && options.demandCache) {
                 const auto requested = registers[guestCacheFaultAddress];
                 const auto width = registers[guestCacheFaultWidth];
@@ -11189,29 +11190,34 @@ std::int32_t launch_executable(const std::filesystem::path& executable,
                     progressTrace.event("interpreter-cache-fault", faultPc, requested);
                     progressTrace.event("interpreter-cache-fault-width", faultPc, width);
                 }
-                if (!makeCacheResident(requested, width)) {
-                    throw std::runtime_error("Guest cache fault could not be resolved at PC 0x" +
-                        hexadecimal(registers[33]) + ", address 0x" + hexadecimal(requested) +
-                        ", width " + std::to_string(width));
+                if (makeCacheResident(requested, width)) {
+                    auto* live = static_cast<std::uint64_t*>(stateBuffer.data());
+                    live[guestFaultAddress] = kNoFault;
+                    live[guestCacheFaultAddress] = kNoFault;
+                    live[guestCacheFaultWidth] = 0;
+                    if (activeKernel->usesInterpreter) {
+                        live[35] = faultPc | gpu_interpreter::cacheRetryPcMarker;
+                        progressTrace.event("interpreter-cache-resident", faultPc, requested);
+                    }
+                    continue;
                 }
-                auto* live = static_cast<std::uint64_t*>(stateBuffer.data());
-                live[guestFaultAddress] = kNoFault;
-                live[guestCacheFaultAddress] = kNoFault;
-                live[guestCacheFaultWidth] = 0;
-                if (activeKernel->usesInterpreter) {
-                    live[35] = faultPc | gpu_interpreter::cacheRetryPcMarker;
-                    progressTrace.event("interpreter-cache-resident", faultPc, requested);
-                }
-                continue;
+                // VM allocations can share the high address space with cache
+                // data. If residency has no mapping to supply, the guest must
+                // receive the address fault and can choose to handle it.
+                unresolvedCacheAccess = true;
             }
-            const auto address = registers[guestFaultAddress];
+            const auto address = registers[unresolvedCacheAccess
+                ? guestCacheFaultAddress : guestFaultAddress];
             std::vector<std::uint64_t> live(
                 registers, registers + stateBuffer.size() / sizeof(std::uint64_t));
+            live[guestCacheFaultAddress] = kNoFault;
             const bool busFault = alignmentFault || guestMemory.is_protection_fault(address);
+            const auto signalCode = busFault ? BUS_ADRALN :
+                (unresolvedCacheAccess ? SEGV_ACCERR : SEGV_MAPERR);
             const std::uint32_t syndrome = alignmentFault
                 ? (status == guestWriteAlignmentFaultStatus ? 0x92000061U : 0x92000021U) : 0;
             const GuestSynchronousFault fault{
-                busFault ? SIGBUS : SIGSEGV, busFault ? BUS_ADRALN : SEGV_MAPERR,
+                busFault ? SIGBUS : SIGSEGV, signalCode,
                 address, registers[33], syndrome};
             const auto delivery = signalRuntime.deliver_synchronous(
                 hostServiceState.signals, hostServiceState.threadSignalMask,

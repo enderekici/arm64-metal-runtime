@@ -119,6 +119,20 @@
       "evidence_level": "Exact native and Metal stdout, stderr and exit status."
     },
     {
+      "id": "demand-unmapped-read",
+      "domain": "Darwin demand cache and synchronous signals",
+      "fixture": "fixtures/handoff/demand-unmapped-read.c",
+      "compile": ["xcrun", "clang", "-arch", "arm64", "-Wall", "-Wextra", "-Werror", "-O2", "{source}", "-o", "{executable}"],
+      "required_launch_flags": {"ARM64_METAL_SHARED_CACHE": "1", "ARM64_METAL_CACHE_DEMAND": "1", "ARM64_METAL_CACHE_BOOTSTRAP": "1", "ARM64_METAL_CACHE_INITIALIZERS": "1", "ARM64_METAL_INTERPRETER": "1"},
+      "timeout_seconds": 120,
+      "expected_status": 0,
+      "expected_returncode": 0,
+      "expected_stdout_lines": 1,
+      "polarity": "positive-with-signal-context",
+      "negative_control": "A high unmapped byte read must reach the handler with the native signal, code, and address. Skipping it must preserve the load destination.",
+      "evidence_level": "Exact native and Metal stdout, stderr, exit status and signal context."
+    },
+    {
       "id": "dc-zva",
       "domain": "ARM64 data cache zero",
       "fixture": "fixtures/handoff/dczva.c",
