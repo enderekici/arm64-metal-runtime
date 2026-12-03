@@ -826,17 +826,21 @@ HostServiceResult dispatch_guest_host_service(
     if (registers.size() < 36) {
         throw std::invalid_argument("Guest host service requires a complete register file");
     }
-    const auto string_at = [&](std::uint64_t address) {
+    const auto string_at = [&](std::uint64_t address,
+                               std::optional<std::size_t> maximumBytes = std::nullopt) {
         // A string may continue into an adjacent mapping (e.g. a cache page that
         // is mapped on demand), so walk mapping by mapping until the terminator.
         constexpr std::uint64_t maximumLength = 1U << 20;
         std::string text;
         auto cursor = address;
-        while (true) {
-            const auto extent = memory.contiguous_readable_size(cursor);
+        while (!maximumBytes || text.size() < *maximumBytes) {
+            auto extent = memory.contiguous_readable_size(cursor);
             if (extent == 0) {
                 throw std::out_of_range(cursor == address ? "Guest string pointer is invalid"
                                                           : "Guest string is not terminated");
+            }
+            if (maximumBytes) {
+                extent = std::min<std::uint64_t>(extent, *maximumBytes - text.size());
             }
             const auto* bytes = memory.buffer(cursor, extent);
             const auto* end = static_cast<const std::uint8_t*>(std::memchr(
@@ -853,6 +857,7 @@ HostServiceResult dispatch_guest_host_service(
             }
             cursor += extent;
         }
+        return text;
     };
     const auto load_u64 = [&](std::uint64_t address) {
         std::uint64_t value = 0;
@@ -1002,8 +1007,9 @@ HostServiceResult dispatch_guest_host_service(
         const auto text = string_at(address);
         return std::vector<std::uint8_t>(text.begin(), text.end());
     };
-    const auto guest_string_reader = [&](std::uint64_t address) {
-        const auto text = string_at(address);
+    const auto guest_string_reader = [&](std::uint64_t address,
+                                         std::optional<std::size_t> maximumBytes = std::nullopt) {
+        const auto text = string_at(address, maximumBytes);
         return std::vector<std::uint8_t>(text.begin(), text.end());
     };
     const auto format_with_arguments = [&](std::uint64_t formatAddress,

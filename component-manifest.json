@@ -119,6 +119,20 @@
       "evidence_level": "Exact native and Metal stdout, stderr and exit status."
     },
     {
+      "id": "printf-string-precision",
+      "domain": "Darwin printf variadic string formatting",
+      "fixture": "fixtures/handoff/printf-string-precision.c",
+      "compile": ["xcrun", "clang", "-arch", "arm64", "-Wall", "-Wextra", "-Werror", "-O2", "{source}", "-o", "{executable}"],
+      "required_launch_flags": {"ARM64_METAL_INTERPRETER": "1"},
+      "timeout_seconds": 90,
+      "expected_status": 0,
+      "expected_returncode": 0,
+      "expected_stdout_lines": 1,
+      "polarity": "positive-with-protected-buffer",
+      "negative_control": "Strings ending at an inaccessible page must format with literal, dynamic and zero precision. The fixture also checks negative precision, width and the full length on truncation.",
+      "evidence_level": "Exact native and Metal stdout, stderr, exit status and bounded guest reads."
+    },
+    {
       "id": "sandbox-container-self",
       "domain": "Darwin sandbox container status",
       "fixture": "fixtures/handoff/sandbox-container-self.c",

@@ -3,6 +3,7 @@
 #include <array>
 #include <charconv>
 #include <cstring>
+#include <limits>
 #include <string_view>
 
 namespace arm64metal {
@@ -114,6 +115,29 @@ std::vector<std::uint8_t> format_guest_output(
             width = width * 10 + digit;
         }
 
+        const bool has_precision = index < format.size() && format[index] == '.';
+        bool dynamic_precision = false;
+        std::optional<std::size_t> precision;
+        if (has_precision) {
+            ++index;
+            dynamic_precision = index < format.size() && format[index] == '*';
+            if (dynamic_precision) {
+                ++index;
+            } else {
+                constexpr auto maximum = std::numeric_limits<std::int32_t>::max();
+                std::size_t limit = 0;
+                while (index < format.size() &&
+                       format[index] >= '0' && format[index] <= '9') {
+                    const auto digit = static_cast<std::size_t>(format[index++] - '0');
+                    if (limit > (maximum - digit) / 10) {
+                        throw GuestFormatError("Guest printf string precision exceeds limit");
+                    }
+                    limit = limit * 10 + digit;
+                }
+                precision = limit;
+            }
+        }
+
         bool wide = false;
         if (index < format.size() && (format[index] == 'j' || format[index] == 'l' ||
                                       format[index] == 't' || format[index] == 'z')) {
@@ -124,7 +148,7 @@ std::vector<std::uint8_t> format_guest_output(
         if (index >= format.size()) throw GuestFormatError("Incomplete guest printf conversion");
 
         const auto conversion = format[index++];
-        if (conversion == '%' && !wide && width == 0 && !dynamic_width &&
+        if (conversion == '%' && !wide && width == 0 && !dynamic_width && !has_precision &&
             !alternate && !zero_pad && !left) {
             output.push_back('%');
             continue;
@@ -138,6 +162,9 @@ std::vector<std::uint8_t> format_guest_output(
         if ((conversion == 'c' || conversion == 's') && alternate) {
             throw GuestFormatError("Unsupported guest printf conversion flags");
         }
+        if (has_precision && conversion != 's') {
+            throw GuestFormatError("Unsupported guest printf conversion");
+        }
         if (dynamic_width) {
             const std::int64_t field = bit_cast_signed<std::int32_t>(
                 static_cast<std::uint32_t>(argument()));
@@ -149,6 +176,11 @@ std::vector<std::uint8_t> format_guest_output(
             left = left || field < 0;
         }
 
+        if (dynamic_precision) {
+            const auto requested = bit_cast_signed<std::int32_t>(
+                static_cast<std::uint32_t>(argument()));
+            if (requested >= 0) precision = static_cast<std::size_t>(requested);
+        }
         const auto raw = argument();
         const auto number = wide ? raw : static_cast<std::uint32_t>(raw);
         const auto append_integer = [&](std::string_view digits) {
@@ -184,7 +216,7 @@ std::vector<std::uint8_t> format_guest_output(
                 break;
             }
             case 's': {
-                const auto bytes = string(raw);
+                const auto bytes = string(raw, precision);
                 if (!left && bytes.size() < width) output.insert(output.end(), width - bytes.size(), ' ');
                 output.insert(output.end(), bytes.begin(), bytes.end());
                 if (left && bytes.size() < width) output.insert(output.end(), width - bytes.size(), ' ');

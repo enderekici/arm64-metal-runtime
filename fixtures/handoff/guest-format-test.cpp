@@ -30,7 +30,7 @@ int main() {
       bytes("%d %d %d %d %d %d|%02x|%#llx|%zu|%#x|%05d\n"), [&]() {
         assert(next_slot < stack_slots.size());
         return stack_slots[next_slot++];
-      }, [](std::uint64_t) -> std::vector<std::uint8_t> {
+      }, [](std::uint64_t, std::optional<std::size_t>) -> std::vector<std::uint8_t> {
         assert(false && "unexpected guest string argument");
         return {};
       });
@@ -41,23 +41,23 @@ int main() {
   std::size_t narrow_index = 0;
   const auto narrow = arm64metal::format_guest_output(
       bytes("%02x"), [&]() { return narrow_slot[narrow_index++]; },
-      [](std::uint64_t) { return std::vector<std::uint8_t>{}; });
+      [](std::uint64_t, std::optional<std::size_t>) { return std::vector<std::uint8_t>{}; });
   assert(text(narrow) == "0a");
 
   const auto padded = arm64metal::format_guest_output(
       bytes("%#08x"), []() { return std::uint64_t{0x2a}; },
-      [](std::uint64_t) { return std::vector<std::uint8_t>{}; });
+      [](std::uint64_t, std::optional<std::size_t>) { return std::vector<std::uint8_t>{}; });
   assert(text(padded) == "0x00002a");
 
   const auto alternate_zero = arm64metal::format_guest_output(
       bytes("%#x"), []() { return std::uint64_t{0}; },
-      [](std::uint64_t) { return std::vector<std::uint8_t>{}; });
+      [](std::uint64_t, std::optional<std::size_t>) { return std::vector<std::uint8_t>{}; });
   assert(text(alternate_zero) == "0");
 
   const auto signed_zero_padding = arm64metal::format_guest_output(
       bytes("%05d"), []() {
         return static_cast<std::uint64_t>(static_cast<std::uint32_t>(-42));
-      }, [](std::uint64_t) { return std::vector<std::uint8_t>{}; });
+      }, [](std::uint64_t, std::optional<std::size_t>) { return std::vector<std::uint8_t>{}; });
   assert(text(signed_zero_padding) == "-0042");
 
   const std::array<std::uint64_t, 2> existing_arguments{42, 0x1000};
@@ -66,7 +66,7 @@ int main() {
       bytes("value=%d text=%s %%"), [&]() {
         assert(existing_index < existing_arguments.size());
         return existing_arguments[existing_index++];
-      }, [](std::uint64_t) { return bytes("ok"); });
+      }, [](std::uint64_t, std::optional<std::size_t>) { return bytes("ok"); });
   assert(text(preserved) == "value=42 text=ok %");
   assert(existing_index == existing_arguments.size());
 
@@ -78,8 +78,8 @@ int main() {
       bytes("[%-*s][%*c][%0*d]|%d\n"), [&]() {
         assert(dynamic_index < dynamic_arguments.size());
         return dynamic_arguments[dynamic_index++];
-      }, [](std::uint64_t address) {
-        assert(address == 0x1000);
+      }, [](std::uint64_t address, std::optional<std::size_t> precision) {
+        assert(address == 0x1000 && !precision);
         return bytes("gc");
       });
   assert(text(dynamic_fields) == "[gc   ][x  ][-42  ]|7\n");
@@ -89,7 +89,7 @@ int main() {
     try {
       (void)arm64metal::format_guest_output(bytes(format),
           []() { return std::uint64_t{1}; },
-          [](std::uint64_t) { return std::vector<std::uint8_t>{}; });
+          [](std::uint64_t, std::optional<std::size_t>) { return std::vector<std::uint8_t>{}; });
     } catch (const arm64metal::GuestFormatError&) {
       return;
     }
@@ -104,7 +104,7 @@ int main() {
     (void)arm64metal::format_guest_output(bytes("%*s"), [&]() {
       ++dynamic_width_reads;
       return std::uint64_t{0x80000000};
-    }, [](std::uint64_t) -> std::vector<std::uint8_t> {
+    }, [](std::uint64_t, std::optional<std::size_t>) -> std::vector<std::uint8_t> {
       assert(false && "oversized width must be rejected before reading the string");
       return {};
     });
@@ -118,7 +118,7 @@ int main() {
         [&]() {
           argument_read = true;
           return std::uint64_t{1};
-        }, [](std::uint64_t) { return std::vector<std::uint8_t>{}; });
+        }, [](std::uint64_t, std::optional<std::size_t>) { return std::vector<std::uint8_t>{}; });
   } catch (const arm64metal::GuestFormatError&) {
   }
   assert(!argument_read);

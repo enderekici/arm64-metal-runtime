@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -16,7 +17,8 @@ public:
 };
 
 using GuestArgumentReader = std::function<std::uint64_t()>;
-using GuestStringReader = std::function<std::vector<std::uint8_t>(std::uint64_t)>;
+using GuestStringReader = std::function<std::vector<std::uint8_t>(
+    std::uint64_t, std::optional<std::size_t>)>;
 
 // Format the supported integer, character, string, and %% conversions. The
 // callbacks supply Darwin ARM64 stack arguments and guest-memory strings.
