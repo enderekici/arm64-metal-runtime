@@ -255,6 +255,20 @@ and compression passed. Archive SHA-256 is
 `141ad1e50306ea31d39e625dd5eb382b5a083e56de7fddd74ad06d5542145ed4`.
 Receipts and JVM replays are under `string-precision-release/`.
 
+The archive from `e0cfedf5add9bd1d550c382057af232a93e60dc2` authenticates
+signed dyld add-image callbacks before registering and dispatching them.
+Both Azul JNI profiles passed the formatter and stopped on a signed callback
+from `libsystem_trace`. The native and both GPU launch modes then matched
+for a signed add-image registration, and a wrong modifier was rejected
+before notification. The local and reentrant unsigned add-image controls
+also passed.
+
+The archive passed all 42 selected component cases, 42 launch and 2,048
+function comparisons, the interpreter and demand-cache gates, 29 unchanged
+CLI checks, and compression. Archive SHA-256 is
+`07f024e8f2603b29113098eb321ce0995b3ae186458cb748c079ed1561f43506`.
+Receipts and JVM replays are under `dyld-callback-auth-release/`.
+
 ## 2026-12-02 checkpoint
 
 The package was built from `8e4f92993c27c4fbb169409fd9cbb037c95426c6` on Apple M4 Pro, macOS

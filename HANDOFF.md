@@ -15,7 +15,9 @@ Java's system-properties initialization. The `06d0553` archive matches the
 native result for the guest self query. JNI then reached `snprintf` string
 precision in `libsystem_coreservices`. The `c5ffbb6` archive matches native
 formatting for the exact format and for output sourced from a protected page
-boundary. The Java result checks still require the workload markers and the
+boundary. Azul then registered a signed add-image callback. The `e0cfedf`
+archive verifies callback authentication, executable target validation and
+delivery. The Java result checks still require the workload markers and the
 matching C2 method code range and GPU dispatch trace.
 Record native and guest streams, raw statuses and archive hashes in
 `COMPATIBILITY.md` and
