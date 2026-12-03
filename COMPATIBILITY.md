@@ -134,10 +134,26 @@ The archive and receipts are under
 `/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/private-vm-release/`.
 
 An earlier fixed-view package reached both core mappings of Azul's shared
-class archive and stopped at the writable nonfixed bitmap mapping. A separate
-split-fill JNI replay with ordinary archive fallback reached an internal
-HotSpot assembler assertion after 57 minutes. Neither run reached the JNI
-result marker.
+class archive and stopped at the writable nonfixed bitmap mapping.
+The private-VM package mapped all three static regions, loaded the archived
+heap, and enabled the full module graph. It subsequently reached HotSpot's
+`Field too big for insn` assertion. The split-fill JNI replay had reached the
+same assertion after archive fallback. The JNI result marker is still open.
+
+The package from `6d2e074354c9bb29dc230c1d5e6c2ef01a363bff` routes a
+translated plain return to a direct-call continuation already compiled into
+the same shader. The return first checks authentication and special targets.
+On a 1,024-call ARM64e fixture, native and both packages returned the same
+result. The frozen candidate cut dispatches from 1,026 to 2 and warm median
+runtime wall time from 319 ms to 189 ms over three samples per launcher.
+Other runtime probes were active. A separate indirect-call fixture
+retained its 130 dispatches and native result. The return-sentinel control
+returned 42. All 35 component cases and the launch, function, interpreter,
+demand-cache, CLI and compression gates passed on the frozen candidate.
+
+Archive SHA-256 `54744b93c9cf35ac89c2e19826811e3ec40b8a74364fdddd9cc91a0e4e6884ff`.
+The archive and receipts are under
+`/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/translated-return-release/`.
 
 ## 2026-12-02 checkpoint
 
