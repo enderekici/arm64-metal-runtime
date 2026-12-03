@@ -9,9 +9,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static int fill_pattern(unsigned char *bytes, size_t length, unsigned char seed) {
+static void fill_pattern(unsigned char *bytes, size_t length, unsigned char seed) {
     for (size_t i = 0; i < length; ++i) bytes[i] = (unsigned char)(seed + i % 53U);
-    return 0;
 }
 
 static int matches_pattern(const unsigned char *bytes, size_t length,
@@ -77,6 +76,9 @@ int main(void) {
         MAP_PRIVATE, descriptor, (off_t)page_size);
     const int nonfixed_readonly_ok = archive_bitmap != MAP_FAILED &&
         matches_pattern(archive_bitmap, page_size, 0x91U);
+    const int nonfixed_upgrade_ok = nonfixed_readonly_ok &&
+        mprotect(archive_bitmap, page_size, PROT_READ | PROT_WRITE) == 0;
+    if (nonfixed_upgrade_ok) archive_bitmap[0] = 0x44U;
     writable[0] = 0xe7U;
     writable[page_size / 2U] = 0xd3U;
     const int seek_status = lseek(descriptor, 0, SEEK_SET) < 0 ? -1 : 0;
@@ -94,14 +96,14 @@ int main(void) {
         writable[page_size / 2U] == 0xd3U &&
         matches_pattern(readonly, page_size, 0x91U);
 
-    printf("page=%zu mapped=%d private=%d bitmap=%d invalid_offset=%d preserved=%d\n",
+    printf("page=%zu mapped=%d private=%d bitmap=%d upgrade=%d invalid_offset=%d preserved=%d\n",
            page_size, mapped_bytes_ok, private_write_ok, nonfixed_readonly_ok,
-           invalid_offset_rejected, prior_views_preserved);
+           nonfixed_upgrade_ok, invalid_offset_rejected, prior_views_preserved);
     if (archive_bitmap != MAP_FAILED) (void)munmap(archive_bitmap, page_size);
     (void)munmap(reservation, reservation_size);
     (void)close(descriptor);
     free(verify_bytes);
     free(file_bytes);
-    return mapped_bytes_ok && private_write_ok && nonfixed_readonly_ok &&
+    return mapped_bytes_ok && private_write_ok && nonfixed_readonly_ok && nonfixed_upgrade_ok &&
            invalid_offset_rejected && prior_views_preserved ? 0 : 8;
 }

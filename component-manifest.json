@@ -129,7 +129,7 @@
       "expected_returncode": 0,
       "expected_stdout_lines": 1,
       "polarity": "positive",
-      "negative_control": "Checks fixed private views, private writes, and a rejected unaligned file offset without replacing previous mappings.",
+      "negative_control": "Checks private file views, a protection change, write isolation from the file, and rejection of an unaligned offset while preserving the existing view.",
       "evidence_level": "Exact native and Metal stdout, stderr and exit status."
     },
     {

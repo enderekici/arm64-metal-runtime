@@ -5013,15 +5013,14 @@ HostServiceResult dispatch_guest_host_service(
                 registers[0] = failure;
                 break;
             }
-            const bool fixed_private = flags == (MAP_FIXED | MAP_PRIVATE);
+            const bool private_file = (flags & ~fixed_flag) == MAP_PRIVATE;
             const auto protection = static_cast<std::uint32_t>(registers[2]);
             if (registers[1] == 0 ||
                 registers[1] > std::numeric_limits<std::size_t>::max() || file_offset < 0 ||
                 page_size == 0 || static_cast<std::uint64_t>(file_offset) % page_size != 0 ||
-                (fixed_private
-                    ? registers[0] == 0 || registers[0] % page_size != 0 || (protection & ~3U) != 0
-                    : registers[0] != 0 || protection != PROT_READ ||
-                      (flags != MAP_SHARED && flags != MAP_PRIVATE))) {
+                (fixed ? registers[0] == 0 || registers[0] % page_size != 0 : registers[0] != 0) ||
+                (private_file ? (protection & ~3U) != 0
+                              : protection != PROT_READ || flags != MAP_SHARED)) {
                 set_errno(EINVAL);
                 registers[0] = failure;
                 break;
@@ -5038,8 +5037,9 @@ HostServiceResult dispatch_guest_host_service(
                 registers[0] = failure;
                 break;
             }
-            if (fixed_private) {
-                if (!state.machVmOverwrite) {
+            if (private_file) {
+                if (!state.machVmOverwrite || (!fixed && (!state.machVmAllocate ||
+                                                          !state.machVmDeallocate))) {
                     set_errno(ENOMEM);
                     registers[0] = failure;
                     break;
@@ -5068,7 +5068,15 @@ HostServiceResult dispatch_guest_host_service(
                 auto address = registers[0];
                 registers[0] = failure;
                 if (copied != bytes.size()) break;
+                if (!fixed &&
+                    (bytes.size() > std::numeric_limits<std::uint64_t>::max() - (page_size - 1) ||
+                     state.machVmAllocate((bytes.size() + page_size - 1) & ~(page_size - 1),
+                                          page_size, 0, 3, address, false, 1, 0) != 0)) {
+                    set_errno(ENOMEM);
+                    break;
+                }
                 if (state.machVmOverwrite(address, bytes.size(), protection, 3, 1, 0, bytes) != 0) {
+                    if (!fixed) state.machVmDeallocate(address, bytes.size());
                     set_errno(ENOMEM);
                     break;
                 }
@@ -5076,7 +5084,7 @@ HostServiceResult dispatch_guest_host_service(
                 break;
             }
             void* host_address = ::mmap(nullptr, static_cast<std::size_t>(registers[1]),
-                                        PROT_READ, static_cast<int>(flags), descriptor,
+                                        PROT_READ, MAP_SHARED, descriptor,
                                         static_cast<off_t>(file_offset));
             if (host_address == MAP_FAILED) {
                 set_errno(errno);
