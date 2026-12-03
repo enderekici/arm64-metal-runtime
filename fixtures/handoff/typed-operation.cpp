@@ -762,12 +762,13 @@ int main() {
   assert(std::string_view(arm64metal::typed_integer_msl_source).find(
              "logical_immediate_apply") != std::string_view::npos);
   assert(logicalImmediateLowered.code.size() == 8);
-  const auto logicalImmediateDiscard = make_operation_instruction(
-      Operation{Opcode::LogicalImmediate, 31, 0, 0xffU, 0, 64},
-      {0x1004}, LoweringMode::Process, std::uint64_t{1} << 48);
-  for (const auto& line : logicalImmediateDiscard.code) {
+  for (const auto& line : logicalImmediateLowered.code) {
     assert(line.find("x[31] =") == std::string::npos);
   }
+  const auto logicalImmediateStack = make_operation_instruction(
+      Operation{Opcode::LogicalImmediate, 31, 0, 0xffU, 0, 64},
+      {0x1004}, LoweringMode::Process, std::uint64_t{1} << 48);
+  assert(logicalImmediateStack.code[2] == "x[31] = logical_result.value;");
   const auto logicalImmediateX = decode_operation(
       0xd2000000U | (1U << 22U) | (1U << 16U) | (1U << 10U) |
       (31U << 5U) | 3U);

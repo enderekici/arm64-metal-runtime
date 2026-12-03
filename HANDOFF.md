@@ -7,13 +7,12 @@ This is a local Apple Silicon runtime for unmodified ARM64 and arm64e Mach-O bin
 ## Current priority and measured checkpoint
 
 The current qualification wave targets a headless package on Apple M4 Pro,
-macOS 27.2.1. The `6ca9047` archive verifies native-sized DC ZVA, private file
-views, worker-stack protection, and native signal delivery for high unmapped
-byte reads with the demand cache enabled. The preceding archive passed
-HotSpot's stub generator and dispatched generated stubs from executable VM
-mappings before an unmapped read stopped the run. Use the new archive for
-the Java result checks and retain the C2 method code range and corresponding
-GPU dispatch trace.
+macOS 27.2.1. The `8f8d2b4` archive adds SP writes for non-flag-setting
+logical immediates in both backends. The native call-stub fixture reproduces
+the HotSpot argument overwrite on the earlier archive. JNI on the corrected
+archive passed that fault and reached an unsupported Darwin MAC policy
+query. The Java result checks still require the workload markers and the
+matching C2 method code range and GPU dispatch trace.
 Record native and guest streams, raw statuses and archive hashes in
 `COMPATIBILITY.md` and
 `/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/`.

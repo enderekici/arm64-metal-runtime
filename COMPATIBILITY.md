@@ -192,6 +192,23 @@ target method and rejects addresses reported for another method. The archive
 and receipts are under
 `/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/unmapped-demand-release/`.
 
+The archive from `8f8d2b4044371a53224d3b83c205eac88af00592` writes SP for
+non-flag-setting logical immediate operations. HotSpot's call stub uses
+`AND SP` to reserve room below its Java arguments. Previously both GPU
+backends discarded that write, and the callee's frame prologue saved the
+return address over the first argument. The native fixture and both fixed
+GPU backends exited 42. Both previous backends exited 11 after detecting
+the overwritten argument. The fixture also checks ORR, WSP EOR and TST.
+
+All 39 selected component cases, 42 launch comparisons, 2,048 function
+comparisons, interpreter, demand-cache, 29 unchanged CLI and compression
+gates passed. Archive SHA-256 is
+`2683e0f42c0addf2c370e26f84775677b4979cb10f71ea9ce48df81ae8aa5ae2`.
+Azul JNI progressed from the corrupted receiver to Darwin syscall 381
+after more than 1.67 million GPU dispatches. The JNI result marker is
+pending. The archive and receipts are under
+`/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/logical-sp-release/`.
+
 ## 2026-12-02 checkpoint
 
 The package was built from `8e4f92993c27c4fbb169409fd9cbb037c95426c6` on Apple M4 Pro, macOS
