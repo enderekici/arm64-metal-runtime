@@ -81,6 +81,34 @@ The launcher SHA-256 is
 Its archive and receipts are under
 `/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/chkstk-release/`.
 
+Both Azul launcher runs on that archive advanced past the stack probe, then
+HotSpot reported a fatal `mprotect` failure for 49,152 bytes at the bottom of
+the zero-guard JLI worker stack. The runs were stopped after the fatal error
+appeared in the guest output. Default version and C2 receipts are in the
+`version/` and `c2/` subdirectories.
+
+The package built from `3d8e6d5627b7c89c4b0e4b521958328e4ad33a09` tracks
+page protection throughout runtime-owned pthread stack storage. It removes
+the protection overlays when the thread is reaped. The new component case
+matches native for 48 KiB protection, denied pipe reads and writes, data
+restoration, and a subsequent worker after reap. The original package failed
+all four worker checks. Both GPU modes passed, with trace evidence that
+the guest reused the same stack addresses on the subsequent workers.
+The package passed 42 launch comparisons, 2,048 function comparisons, all
+33 component cases, and the interpreter, demand-cache, I8MM, unchanged
+CLI, and compression gates.
+
+Archive SHA-256 `289b2f87224a5086842133db68a00ee0ad8f7b587c4b598971f4ce0f75202851`.
+Launcher SHA-256 `8dae0ff6bb60a89e5ab21c9bc0c46cbd5a23c78508363344c77be59932091314`.
+The package and its receipts are under
+`/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/worker-protect-release/`.
+
+The older direct JNI run with Serial GC and `-Xint` reached HotSpot
+Metaspace after 2,082 seconds and 1,695,085 dispatches. It exited 1 during
+`bzero` at `Metaspace::allocate+132`. The 1,144-byte destination crossed
+`0x7200050000`. It did not reach the JNI result marker. The frozen input
+and receipts are in `name-release/serial-jni/`.
+
 ## 2026-12-02 checkpoint
 
 The package was built from `8e4f92993c27c4fbb169409fd9cbb037c95426c6` on Apple M4 Pro, macOS

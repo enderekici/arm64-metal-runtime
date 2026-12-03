@@ -7,11 +7,12 @@ This is a local Apple Silicon runtime for unmodified ARM64 and arm64e Mach-O bin
 ## Current priority and measured checkpoint
 
 The current qualification wave targets a headless package on Apple M4 Pro,
-macOS 27.2.1. The `79ba917` archive verifies main-stack protection, guest
-pthread names, and stack probes on guarded and guardless workers. The previous
-Azul launcher reached a worker stack probe and exited there. JNI passed
-pthread naming and worker creation, then reached the startup time limit.
-Keep the focused guard and pthread fixtures alongside full Java replays.
+macOS 27.2.1. The `3d8e6d5` archive verifies page protection on runtime-owned
+worker stacks alongside the main-stack and pthread-name controls. The previous
+Azul launcher passed the guardless stack probe and failed to protect three
+pages at the stack bottom. The worker component fixture now checks the
+protection and reap path. Keep the focused guards and pthread fixtures
+alongside full Java replays.
 Record native and guest streams, raw statuses and archive hashes in
 `COMPATIBILITY.md` and
 `/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/`.
