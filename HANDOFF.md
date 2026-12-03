@@ -7,11 +7,11 @@ This is a local Apple Silicon runtime for unmodified ARM64 and arm64e Mach-O bin
 ## Current priority and measured checkpoint
 
 The current qualification wave targets a headless package on Apple M4 Pro,
-macOS 27.2.1. The `ac409f2` archive verifies private file views, bulk fills
-across separately backed pages, and protection on runtime-owned worker
-stacks. Azul mapped both core regions of its shared class archive on the
-earlier fixed-view package. The shared archive replay on the package with
-nonfixed views is the next direct startup check.
+macOS 27.2.1. The `22420ae` archive verifies native-sized DC ZVA, private
+file views, and protection on worker stacks. The earlier private-VM archive
+loaded Azul's shared archive and enabled its full module graph. A launch
+diagnostic identified the zero block length in HotSpot's final stub generator.
+Use the package with DC ZVA semantics for the Java and C2 replays.
 Record native and guest streams, raw statuses and archive hashes in
 `COMPATIBILITY.md` and
 `/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/`.

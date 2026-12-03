@@ -155,6 +155,23 @@ Archive SHA-256 `54744b93c9cf35ac89c2e19826811e3ec40b8a74364fdddd9cc91a0e4e6884f
 The archive and receipts are under
 `/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/translated-return-release/`.
 
+The direct JNI diagnostic stopped at HotSpot's original error entry with
+`MacroAssembler::zero_dcache_blocks+0x450` as its return PC. The block length
+loaded by that function was zero. The earlier launcher set the prohibition bit
+in `DCZID_EL0`. Native M4 reports `0x4`, which describes a 64-byte block.
+
+The package from `22420ae` reports the host register value and implements
+`DC ZVA` in translated kernels. The native comparison zeroes the aligned
+64-byte block containing an unaligned address and checks the surrounding
+blocks. With demand caching enabled, a resident read-only page produces the
+same SIGBUS as native. The guest interpreter can route the instruction
+through translated execution. All 37 component cases and the launch,
+function, interpreter, demand-cache, CLI, and compression gates passed.
+
+Archive SHA-256 `6d91f4f0c79466f06d891dff2cac1cd839022c1d7357fbeb57e7d53128bcfbab`.
+The archive and receipts are under
+`/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/dczva-protection-release/`.
+
 ## 2026-12-02 checkpoint
 
 The package was built from `8e4f92993c27c4fbb169409fd9cbb037c95426c6` on Apple M4 Pro, macOS
