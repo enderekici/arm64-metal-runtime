@@ -209,6 +209,31 @@ after more than 1.67 million GPU dispatches. The JNI result marker is
 pending. The archive and receipts are under
 `/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/logical-sp-release/`.
 
+The archive from `06d0553f6ec63e083612f30303d3c530b491301b` handles the
+guest's self query for a sandbox container path. The installed macOS wrapper
+uses `Sandbox` call 4. Native returned `ENOTSUP` and preserved the output
+buffer, and both GPU launch modes matched. The existing sandbox persona and
+AMFI refusal checks passed. A native backtrace placed this query in Java's
+system-properties initialization through `confstr`.
+
+This archive passed the 42 launch and 2,048 function comparisons, all 40
+component cases across the first run and unchanged retries, the interpreter
+and demand-cache gates, 29 unchanged CLI checks, and compression. Three
+component cases initially timed out and each passed its original deadline
+on retry. The archive SHA-256 is
+`fcf54409ae11a84c5504f81f1b8c86c4f128d94207036fcb594e4e0e41cc0e78`.
+Receipts are under
+`/Users/ender/code/evamcep/arm64-metal-work/logs/headless-20261202/sandbox-container-release/`.
+
+The DC ZVA archive also passed a synthetic batch replay with all four
+qualification GPU slots held by the benchmark. The median of five timed
+rounds at 4,096 invocations was 22.039 ms on Metal and 31.948 ms on the
+fastest tested native CPU configuration, which used four workers. At
+16,384 invocations it was 77.563 ms on Metal and 83.520 ms using 14 native
+workers. Each invocation ran 8,192 rounds and every result matched.
+The host remained under load. See `dczva-protection-release/isolated-batch.json`
+for the timing samples and CPU configurations.
+
 ## 2026-12-02 checkpoint
 
 The package was built from `8e4f92993c27c4fbb169409fd9cbb037c95426c6` on Apple M4 Pro, macOS
