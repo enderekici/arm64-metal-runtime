@@ -84,10 +84,10 @@ run_guest() {
 }
 
 jni_profile='-Xms16m -Xmx128m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:-UsePerfData -XX:StringTableSize=1024 -Xint -Xshare:on -XX:+UnlockDiagnosticVMOptions -XX:ArchiveRelocationMode=0 -Xlog:aot=debug,cds=debug:stderr'
-c2_args=("${(@f)$(<"$release/c2-cli/native.args")}")
+c2_args=("${(@f)$(cat "$release/c2-cli/native.args")}")
 JAVA_TOOL_OPTIONS="$jni_profile" run_guest jni-cds \
   "$controls/jni-vm-smoke" "$jdk/lib/server/libjvm.dylib" "$controls/classes" &
-JAVA_TOOL_OPTIONS="$(<"$controls/c2-via-jni/profile.txt")" run_guest c2-via-jni \
+JAVA_TOOL_OPTIONS="$(cat "$controls/c2-via-jni/profile.txt")" run_guest c2-via-jni \
   "$controls/c2-via-jni/jni-c2-smoke" "$jdk/lib/server/libjvm.dylib" "$controls/classes" &
 run_guest c2-cli "$jdk/bin/java" "${c2_args[@]}" &
 run_guest version "$jdk/bin/java" -version &
